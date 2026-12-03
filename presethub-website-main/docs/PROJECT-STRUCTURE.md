@@ -59,7 +59,6 @@ backend/
   package.json   # Backend dependencies, scripts and version
   server.js   # Entry point: security, routes, SEO pages, sitemap, HTML injection, cron jobs
 docs/
-  AUDIT-v3.21.0.md   # Security and code audit report
   COMPLIANCE.md   # DPDP, consumer rules, launch SEO, admin guide status and breach plan
 frontend/
   assets/

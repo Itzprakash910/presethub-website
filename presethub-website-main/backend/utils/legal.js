@@ -3,7 +3,7 @@
  * Legal versions and the business/grievance details shown on the Privacy, Refund and Contact pages.
  * The details come from environment variables so the real names and addresses never sit in the code as placeholders.
  */
-const PRIVACY_VERSION = '2026-11-03';
+const PRIVACY_VERSION = '2026-12-03';
 const TERMS_VERSION = '2026-07-29';
 const COOKIE_VERSION = '2026-11-03';
 

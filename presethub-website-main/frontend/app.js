@@ -1237,6 +1237,27 @@
   function saveRememberedEmail(on, email) {
     try { if (on && email) localStorage.setItem(REMEMBER_KEY, email); else localStorage.removeItem(REMEMBER_KEY); } catch (_) {}
   }
+
+  // E-mail one-time code step (shown after signup / password login when the server has e-mail codes switched on).
+  function openOtpStep(info) {
+    const purpose = info.purpose === 'signup' ? 'signup' : 'login';
+    const email = String(info.email || '');
+    openModal(`<div class="auth-box"><span class="eyebrow">EMAIL VERIFICATION</span><h2>Enter your code</h2>
+      <p class="muted">We sent a 6-digit code to <b>${esc(email)}</b>. It expires in 10 minutes. Check Spam / Promotions if you cannot see it.</p>
+      <form id="otpForm" data-purpose="${purpose}" data-email="${esc(email)}">
+        <div class="form-group"><label>6-digit code</label><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required></div>
+        <button class="btn btn-primary" type="submit">${purpose === 'signup' ? 'Verify &amp; create account' : 'Verify &amp; log in'}</button>
+      </form>
+      <button class="text-button" data-action="otp-resend" data-purpose="${purpose}" data-email="${esc(email)}">Resend code</button>
+      <button class="text-button" data-action="switch-auth" data-mode="${purpose}">Back</button></div>`);
+    setTimeout(() => { const i = document.querySelector('#otpForm [name="otp"]'); if (i) i.focus(); }, 50);
+  }
+  async function resendOtp(el) {
+    try {
+      await api('/auth/otp/resend', { method: 'POST', body: JSON.stringify({ email: el.dataset.email, purpose: el.dataset.purpose }) });
+      toast('A new code was sent to your email.');
+    } catch (e) { toast(e.message, 'error'); }
+  }
   async function submitAuth(form) {
     const mode = form.dataset.mode;
     const data = Object.fromEntries(new FormData(form).entries());
@@ -1246,6 +1267,7 @@
     if (mode === 'login') saveRememberedEmail(remember, String(data.email || '').trim().toLowerCase());
     try {
       const r = await api(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(data) });
+      if (r && r.otpRequired) { openOtpStep(r); return; }
       state.token = '';
       localStorage.removeItem('presethub_token');
       state.user = r.user;
@@ -1915,6 +1937,7 @@
     if (action === 'account-help') { openAccountHelp(); return; }
     if (action === 'chat') { showChat(el.dataset.id); return; }
     if (action === 'switch-auth') { openAuth(el.dataset.mode); return; }
+    if (action === 'otp-resend') { resendOtp(el); return; }
     if (action === 'forgot-password') { openForgotPassword(); return; }
     if (action === 'tag-search') { state.query = el.dataset.tag || ''; state.category=''; $('#searchInput').value=state.query; $('#searchSuggestions')?.setAttribute('hidden',''); globalSearch(state.query); loadPresets(); return; }
     if (action === 'retry') { refreshPublicData(); return; }
@@ -2037,11 +2060,19 @@
   // Password-based account forms (login, signup, reset, change password, delete account).
   document.addEventListener('submit', async (e) => {
     const f = e.target;
-    if (!f || !['authForm', 'forgotForm', 'resetForm', 'changePasswordForm', 'deleteAccountForm'].includes(f.id)) return;
+    if (!f || !['authForm', 'otpForm', 'forgotForm', 'resetForm', 'changePasswordForm', 'deleteAccountForm'].includes(f.id)) return;
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f).entries());
     try {
       if (f.id === 'authForm') { await submitAuth(f); return; }
+      if (f.id === 'otpForm') {
+        const path = f.dataset.purpose === 'signup' ? '/auth/signup/verify' : '/auth/login/verify';
+        const r = await api(path, { method: 'POST', body: JSON.stringify({ email: f.dataset.email, otp: String(d.otp || '').replace(/\D/g, '') }) });
+        state.token = ''; localStorage.removeItem('presethub_token');
+        state.user = r.user; updateAuthUI(); closeModal(); announceAuthChange();
+        toast(f.dataset.purpose === 'login' ? 'Logged in' : 'Account created');
+        await loadPresets(); return;
+      }
       if (f.id === 'forgotForm') { await api('/auth/request-reset', { method: 'POST', body: JSON.stringify({ email: d.email, captchaToken: d.captchaToken || '', company_website: d.company_website || '' }) }); toast('If this email exists, a reset link was sent.'); closeModal(); return; }
       if (f.id === 'resetForm') { await api('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token: d.token, password: d.password }) }); toast('Password updated. Please log in.'); closeModal(); openAuth('login'); return; }
       if (f.id === 'changePasswordForm') { await api('/auth/change-password', { method: 'PUT', body: JSON.stringify({ currentPassword: d.currentPassword, newPassword: d.newPassword }) }); toast('Password changed.'); closeModal(); return; }

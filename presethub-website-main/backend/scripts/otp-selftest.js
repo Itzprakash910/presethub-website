@@ -1,0 +1,88 @@
+'use strict';
+// Self-test for utils/emailOtp.js using an in-memory stand-in for the OtpChallenge collection (no database, no network).
+process.env.JWT_SECRET = 'x'.repeat(48);
+process.env.RESEND_API_KEY = 'test'; process.env.MAIL_FROM = 'PresetHub <noreply@example.com>';
+const path = require('path');
+const Module = require('module');
+
+const rows = [];
+const sent = [];
+const q = r => ({ select: () => Promise.resolve(r), then: (a, b) => Promise.resolve(r).then(a, b) });
+const match = (d, f) => Object.entries(f).every(([k, v]) => {
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    if ('$gt' in v) return d[k] > v.$gt;
+    if ('$lt' in v) return d[k] < v.$lt;
+  }
+  return String(d[k]) === String(v);
+});
+const OtpChallenge = {
+  findOne: f => q(rows.find(d => match(d, f)) || null),
+  updateOne: async (f, u) => {
+    let d = rows.find(x => match(x, f));
+    if (!d) { d = { _id: rows.length + 1, ...(u.$setOnInsert || {}) }; rows.push(d); }
+    Object.assign(d, u.$set || {}); return { modifiedCount: 1 };
+  },
+  findOneAndUpdate: (f, u) => { const d = rows.find(x => match(x, f)); if (d && u.$inc) for (const k in u.$inc) d[k] += u.$inc[k]; return q(d ? { ...d } : null); },
+  deleteOne: async f => { const i = rows.findIndex(x => match(x, f)); if (i >= 0) rows.splice(i, 1); return { deletedCount: i >= 0 ? 1 : 0 }; }
+};
+const stubs = {
+  [path.resolve(__dirname, '../models/index.js')]: { OtpChallenge },
+  [path.resolve(__dirname, '../utils/mailer.js')]: { canSendMail: () => true, sendUserMail: async (to, subj, html) => { sent.push({ to, subj, html }); return true; } }
+};
+const origLoad = Module._load;
+Module._load = function (request, parent, ...r) {
+  try { const full = Module._resolveFilename(request, parent); if (stubs[full]) return stubs[full]; } catch (_) {}
+  return origLoad.call(this, request, parent, ...r);
+};
+const otp = require('../utils/emailOtp');
+
+let fail = 0;
+const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fail++; };
+const lastCode = () => (sent[sent.length - 1].html.match(/>(\d{6})</) || [])[1];
+
+(async () => {
+  ok(otp.enabled(), 'enabled when mail is configured');
+  let r = await otp.issue('a@b.com', 'signup', { payload: { passwordHash: 'H' }, name: 'Ann' });
+  ok(r.ok && sent.length === 1 && /^\d{6}$/.test(lastCode()), 'issue sends a 6-digit code');
+  ok(!JSON.stringify(rows).includes(lastCode()), 'the code itself is not stored (only an HMAC)');
+  r = await otp.issue('a@b.com', 'signup', { payload: {} });
+  ok(!r.ok && r.reason === 'cooldown', '60-second resend cooldown');
+  r = await otp.verify('a@b.com', 'signup', '000000' === lastCode() ? '111111' : '000000');
+  ok(!r.ok && r.reason === 'invalid' && r.attemptsLeft === 4, 'wrong code is rejected and counted');
+  r = await otp.verify('a@b.com', 'login', lastCode());
+  ok(!r.ok, 'a signup code cannot be used for login');
+  r = await otp.verify('A@B.com', 'signup', lastCode());
+  ok(r.ok && r.payload.passwordHash === 'H', 'right code works (e-mail case-insensitive) and returns the signup payload');
+  r = await otp.verify('a@b.com', 'signup', '123456');
+  ok(!r.ok && r.reason === 'expired', 'code is single use');
+
+  await otp.issue('c@d.com', 'login', { name: 'Cy' });
+  const good = lastCode(); const bad = good === '999999' ? '999998' : '999999';
+  let last;
+  for (let i = 0; i < 5; i++) last = await otp.verify('c@d.com', 'login', bad);
+  ok(last.reason === 'locked', 'locked after 5 wrong guesses');
+  r = await otp.verify('c@d.com', 'login', good);
+  ok(!r.ok, 'the right code no longer works after lock-out');
+
+  rows.length = 0;
+  r = await otp.issue('e@f.com', 'login', { resendOnly: true });
+  ok(!r.ok && r.reason === 'no_challenge', 'resend never creates a challenge for an arbitrary address');
+
+  await otp.issue('g@h.com', 'login', {});
+  rows[0].expiresAt = new Date(Date.now() - 1000);
+  r = await otp.verify('g@h.com', 'login', lastCode());
+  ok(!r.ok && r.reason === 'expired', 'expired code is refused');
+
+  r = await otp.verify('g@h.com', 'login', 'abc');
+  ok(!r.ok && r.reason === 'invalid', 'non-numeric input is refused');
+
+  rows.length = 0;
+  for (let i = 0; i < 5; i++) { await otp.issue('s@t.com', 'login', {}); rows[0].lastSentAt = new Date(Date.now() - 61000); }
+  r = await otp.issue('s@t.com', 'login', {});
+  ok(!r.ok && r.reason === 'too_many', 'max 5 e-mails per hour per address');
+
+  process.env.EMAIL_OTP = 'off';
+  ok(!otp.enabled(), 'EMAIL_OTP=off switches the feature off');
+  console.log(fail ? `\n${fail} check(s) FAILED` : '\nAll OTP checks passed.');
+  process.exit(fail ? 1 : 0);
+})();

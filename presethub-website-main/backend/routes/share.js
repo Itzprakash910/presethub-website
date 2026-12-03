@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { ShortLink, Preset, ShareClick } = require('../models');
 const auth = require('../middleware/auth');
@@ -8,7 +9,7 @@ const router = express.Router();
 function generateShortCode() {
   const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 7; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let i = 0; i < 7; i++) code += chars.charAt(crypto.randomInt(chars.length));
   return code;
 }
 function slugify(v) {

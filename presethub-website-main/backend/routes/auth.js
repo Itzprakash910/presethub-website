@@ -71,71 +71,92 @@ async function generateUniqueUsername(email) {
 
 router.get('/captcha-config', (req, res) => { const c = require('../utils/captcha'); res.json({ enabled: c.enabled(), siteKey: c.siteKey() }); });
 
+const emailOtp = require('../utils/emailOtp');
+const { body: vbody } = require('express-validator');
+const otpEmailRule = vbody('email').isEmail().withMessage('Invalid email').normalizeEmail().trim();
+const otpCodeRule = vbody('otp').isString().withMessage('Enter the 6-digit code').bail().matches(/^\d{6}$/).withMessage('Enter the 6-digit code');
+function otpFail(res, reason, extra = {}) {
+  const status = { invalid: 401, locked: 429, expired: 410, cooldown: 429, too_many: 429, mail_failed: 503, no_challenge: 400 }[reason] || 400;
+  return res.status(status).json({ error: emailOtp.MESSAGES[reason] || 'Verification failed', code: `OTP_${String(reason).toUpperCase()}`, ...extra });
+}
+
+// Creates the account and logs the visitor in. Shared by the plain signup and the OTP-verified signup.
+async function completeSignup(req, res, { email, passwordHash, name, username, refCode, viaOtp }) {
+  if (await User.exists({ email })) return res.status(409).json({ error: 'User already exists' });
+
+  if (!username) username = await generateUniqueUsername(email);
+  else {
+    username = String(username).toLowerCase().trim().replace(/[^a-z0-9_]/g, '');
+    if (username.length < 3 || await User.exists({ username })) username = await generateUniqueUsername(email);
+  }
+  const user = new User({
+    email, password: passwordHash,
+    name: name || username, username, role: 'user', verified: true,
+    consent: { termsVersion: legal.TERMS_VERSION, privacyVersion: legal.PRIVACY_VERSION, acceptedAt: new Date(), ageConfirmed: true, source: viaOtp ? 'web-signup-otp' : 'web-signup' }
+  });
+
+  // Referral: remember who referred this user; the reward is given only after the account is saved (below).
+  refCode = String(refCode || '').slice(0, 40);
+  let referrerId = null;
+  if (refCode) {
+    const referrer = await User.findOne({ 'referral.code': refCode }).select('_id').lean();
+    if (referrer) { user.referral.referredBy = referrer._id; referrerId = referrer._id; }
+  }
+
+  // OTP signup already proved ownership of the e-mail. Otherwise: unverified until the e-mailed link is used.
+  if (viaOtp) user.emailVerified = true;
+  else if (require('../utils/emailVerification').enabled()) user.emailVerified = false;
+  await user.save();
+
+  if (referrerId) {
+    try {
+      // Atomic counter: two signups at the same moment can no longer overwrite each other's count.
+      const bumped = await User.findOneAndUpdate({ _id: referrerId }, { $inc: { 'referral.referralCount': 1 } }, { new: true }).select('referral.referralCount subscription.expiry').lean();
+      if (bumped && bumped.referral.referralCount % 10 === 0) {
+        const now = new Date();
+        let expiry = bumped.subscription?.expiry ? new Date(bumped.subscription.expiry) : now;
+        if (expiry < now) expiry = now;
+        expiry.setDate(expiry.getDate() + 28);
+        await User.updateOne({ _id: referrerId }, { $set: { 'subscription.expiry': expiry }, $inc: { 'referral.referralRewardDays': 28 } });
+      }
+    } catch (refErr) { console.warn('Referral reward failed:', refErr.message); }
+  }
+
+  if (!viaOtp) require('../utils/emailVerification').sendVerification(user).catch(() => {}); // fire and forget: a mail hiccup must never fail signup
+
+  adminAlert({
+    type: 'new_user', severity: 'info', title: `New user joined: ${user.name || user.username}`, throttleMs: 1000,
+    fingerprint: `new-user-${user._id}`,
+    details: { name: user.name, username: user.username, email: user.email, referredBy: user.referral?.referredBy ? String(user.referral.referredBy) : 'none', ...requestInfo(req) }
+  });
+
+  const token = signUserToken(user);
+  setAuthCookie(res, token);
+  return res.status(201).json({
+    success: true,
+    user: {
+      id: user._id.toString(), name: user.name, email: user.email,
+      role: user.role, username: user.username, avatar: user.avatar,
+      createdAt: user.createdAt, verified: user.verified, emailVerified: user.emailVerified
+    }
+  });
+}
+
 router.post('/signup', signupLimiter, honeypot({ success: true }), require('../utils/captcha').requireCaptcha, validate(signupValidation), async (req, res) => {
   try {
     let { email, password, name, username } = req.body;
     email = email.toLowerCase().trim();
-
     if (await User.exists({ email })) return res.status(409).json({ error: 'User already exists' });
-
-    if (!username) username = await generateUniqueUsername(email);
-    else {
-      username = username.toLowerCase().trim().replace(/[^a-z0-9_]/g, '');
-      if (username.length < 3 || await User.exists({ username })) username = await generateUniqueUsername(email);
-    }
-
-    const hashed = await bcrypt.hash(password, 12);
-    const user = new User({
-      email, password: hashed,
-      name: name || username, username, role: 'user', verified: true,
-      consent: { termsVersion: legal.TERMS_VERSION, privacyVersion: legal.PRIVACY_VERSION, acceptedAt: new Date(), ageConfirmed: true, source: 'web-signup' }
-    });
-
-    // Referral: remember who referred this user; the reward is given only after the account is saved (below).
+    const passwordHash = await bcrypt.hash(password, 12);
     const refCode = String(req.query.ref || '').slice(0, 40);
-    let referrerId = null;
-    if (refCode) {
-      const referrer = await User.findOne({ 'referral.code': refCode }).select('_id').lean();
-      if (referrer) { user.referral.referredBy = referrer._id; referrerId = referrer._id; }
+
+    if (emailOtp.enabled()) {
+      // Step 1 of 2: nothing is created yet. The hashed password waits (max 10 min) until the e-mailed code is entered.
+      const r = await emailOtp.issue(email, 'signup', { name, payload: { passwordHash, name: String(name || '').slice(0, 50), username: String(username || '').slice(0, 30), refCode } });
+      if (!r.ok) return otpFail(res, r.reason, r.waitSeconds ? { waitSeconds: r.waitSeconds } : {});
+      return res.json({ success: true, otpRequired: true, purpose: 'signup', email, message: 'We emailed you a 6-digit code.' });
     }
-
-    // Unverified until the e-mailed link is used; accounts stay fully usable unless REQUIRE_VERIFIED_EMAIL=on.
-    if (require('../utils/emailVerification').enabled()) user.emailVerified = false;
-    await user.save();
-
-    if (referrerId) {
-      try {
-        // Atomic counter: two signups at the same moment can no longer overwrite each other's count.
-        const bumped = await User.findOneAndUpdate({ _id: referrerId }, { $inc: { 'referral.referralCount': 1 } }, { new: true }).select('referral.referralCount subscription.expiry').lean();
-        if (bumped && bumped.referral.referralCount % 10 === 0) {
-          const now = new Date();
-          let expiry = bumped.subscription?.expiry ? new Date(bumped.subscription.expiry) : now;
-          if (expiry < now) expiry = now;
-          expiry.setDate(expiry.getDate() + 28);
-          await User.updateOne({ _id: referrerId }, { $set: { 'subscription.expiry': expiry }, $inc: { 'referral.referralRewardDays': 28 } });
-        }
-      } catch (refErr) { console.warn('Referral reward failed:', refErr.message); }
-    }
-
-    require('../utils/emailVerification').sendVerification(user).catch(() => {}); // fire and forget: a mail hiccup must never fail signup
-
-    adminAlert({
-      type: 'new_user', severity: 'info', title: `New user joined: ${user.name || user.username}`, throttleMs: 1000,
-      fingerprint: `new-user-${user._id}`,
-      details: { name: user.name, username: user.username, email: user.email, referredBy: user.referral?.referredBy ? String(user.referral.referredBy) : 'none', ...requestInfo(req) }
-    });
-
-    const token = signUserToken(user);
-
-    setAuthCookie(res, token);
-    res.status(201).json({
-      success: true,
-      user: {
-        id: user._id.toString(), name: user.name, email: user.email,
-        role: user.role, username: user.username, avatar: user.avatar,
-        createdAt: user.createdAt, verified: user.verified, emailVerified: user.emailVerified
-      }
-    });
+    return await completeSignup(req, res, { email, passwordHash, name, username, refCode, viaOtp: false });
   } catch (e) {
     console.error('Signup error:', e);
     if (e?.code === 11000) {
@@ -144,6 +165,33 @@ router.post('/signup', signupLimiter, honeypot({ success: true }), require('../u
     }
     res.status(500).json({ error: 'Signup failed' });
   }
+});
+
+// Step 2 of 2: the code from the e-mail creates the account.
+router.post('/signup/verify', validate([otpEmailRule, otpCodeRule]), async (req, res) => {
+  try {
+    const email = req.body.email.toLowerCase().trim();
+    const r = await emailOtp.verify(email, 'signup', req.body.otp);
+    if (!r.ok) return otpFail(res, r.reason, r.attemptsLeft !== undefined ? { attemptsLeft: r.attemptsLeft } : {});
+    const p = r.payload || {};
+    if (!p.passwordHash) return otpFail(res, 'expired');
+    return await completeSignup(req, res, { email, passwordHash: p.passwordHash, name: p.name, username: p.username, refCode: p.refCode, viaOtp: true });
+  } catch (e) {
+    console.error('Signup verify error:', e);
+    if (e?.code === 11000) return res.status(409).json({ error: 'User already exists', code: 'DUPLICATE_KEY' });
+    res.status(500).json({ error: 'Verification failed' });
+  }
+});
+
+// New code for a signup/login that is already waiting (never creates a challenge for an arbitrary address).
+router.post('/otp/resend', validate([otpEmailRule, vbody('purpose').isIn(['signup', 'login']).withMessage('Invalid request')]), async (req, res) => {
+  try {
+    if (!emailOtp.enabled()) return res.status(400).json({ error: 'Email codes are not enabled.' });
+    const email = req.body.email.toLowerCase().trim();
+    const r = await emailOtp.issue(email, req.body.purpose, { resendOnly: true });
+    if (!r.ok) return otpFail(res, r.reason, r.waitSeconds ? { waitSeconds: r.waitSeconds } : {});
+    res.json({ success: true, message: 'A new code was sent.' });
+  } catch (e) { console.error('OTP resend error:', e); res.status(500).json({ error: 'Could not send the code' }); }
 });
 
 const DUMMY_HASH = bcrypt.hashSync('presethub-dummy-password', 12);
@@ -165,6 +213,27 @@ async function verifyMfaCode(user, code) {
   return r.modifiedCount === 1; // a code that was already used is refused
 }
 
+// Final step of every successful login (password-only, admin two-step, or e-mail code).
+async function finishLogin(req, res, user, email) {
+  clearFailedLogins(req, email); clearLoginFailures(email, req);
+  if (user.role === 'admin') adminAlert({ type: 'security', severity: 'warning', title: 'Admin logged in', fingerprint: `admin-login-${req.ip}`, throttleMs: 30 * 60 * 1000, details: { ...requestInfo(req), email } });
+
+  user.lastLogin = new Date();
+  user.lastActive = new Date();
+  await user.save();
+
+  const token = signUserToken(user);
+  setAuthCookie(res, token);
+  return res.json({
+    success: true,
+    user: {
+      id: user._id.toString(), name: user.name, email: user.email,
+      role: user.role, username: user.username, avatar: user.avatar,
+      createdAt: user.createdAt, verified: user.verified, subscription: user.subscription, isPro: isProUser(user)
+    }
+  });
+}
+
 router.post('/login', validate(loginValidation), async (req, res) => {
   try {
     const email = req.body.email.toLowerCase().trim();
@@ -184,7 +253,8 @@ router.post('/login', validate(loginValidation), async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     // Admin two-step verification: a password alone is not enough once it is switched on.
-    if (user.role === 'admin' && user.mfaEnabled) {
+    const adminHasMfa = user.role === 'admin' && user.mfaEnabled;
+    if (adminHasMfa) {
       const code = String(req.body.mfaCode || '').trim();
       if (!code) return res.status(401).json({ error: 'Enter your two-step verification code.', code: 'MFA_REQUIRED' });
       if (!(await verifyMfaCode(user, code))) {
@@ -193,26 +263,34 @@ router.post('/login', validate(loginValidation), async (req, res) => {
         return res.status(401).json({ error: 'Invalid two-step code.', code: 'MFA_INVALID' });
       }
     }
-    clearFailedLogins(req, email); clearLoginFailures(email, req);
-    if (user.role === 'admin') adminAlert({ type: 'security', severity: 'warning', title: 'Admin logged in', fingerprint: `admin-login-${req.ip}`, throttleMs: 30 * 60 * 1000, details: { ...requestInfo(req), email } });
-
-    user.lastLogin = new Date();
-    user.lastActive = new Date();
-    await user.save();
-
-    const token = signUserToken(user);
-
-    setAuthCookie(res, token);
-    res.json({
-      success: true,
-      user: {
-        id: user._id.toString(), name: user.name, email: user.email,
-        role: user.role, username: user.username, avatar: user.avatar,
-        createdAt: user.createdAt, verified: user.verified, subscription: user.subscription, isPro: isProUser(user)
-      }
-    });
+    // Password was right: a 6-digit code goes to the account's e-mail. Admins with an authenticator app already have a second factor.
+    if (emailOtp.enabled() && !adminHasMfa) {
+      const r = await emailOtp.issue(email, 'login', { name: user.name });
+      if (!r.ok && r.reason !== 'cooldown') return otpFail(res, r.reason);
+      return res.json({ success: true, otpRequired: true, purpose: 'login', email, message: 'We emailed you a 6-digit code.' });
+    }
+    return await finishLogin(req, res, user, email);
   } catch (e) {
     console.error('Login error:', e);
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+router.post('/login/verify', validate([otpEmailRule, otpCodeRule]), async (req, res) => {
+  try {
+    const email = req.body.email.toLowerCase().trim();
+    const locked = isLockedOut(email, req);
+    if (locked) return res.status(429).json({ error: `Too many wrong attempts. Try again in about ${locked} minute(s).` });
+    const r = await emailOtp.verify(email, 'login', req.body.otp);
+    if (!r.ok) {
+      if (r.reason === 'invalid' || r.reason === 'locked') { recordFailedLogin(req, email); noteLoginFailure(email, req); }
+      return otpFail(res, r.reason, r.attemptsLeft !== undefined ? { attemptsLeft: r.attemptsLeft } : {});
+    }
+    const user = await User.findOne({ email });
+    if (!user || user.status === 'blocked' || user.status === 'deactivated') return res.status(401).json({ error: 'Invalid credentials' });
+    return await finishLogin(req, res, user, email);
+  } catch (e) {
+    console.error('Login verify error:', e);
     res.status(500).json({ error: 'Login failed' });
   }
 });

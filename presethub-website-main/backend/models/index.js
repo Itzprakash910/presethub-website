@@ -438,4 +438,22 @@ const ConsentLogSchema = new Schema({
 ConsentLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 365 * 3 });
 const ConsentLog = mongoose.model('ConsentLog', ConsentLogSchema);
 
-module.exports = { ConsentLog, User, Preset, Order, Download, Share, ShortLink, ShareClick, Comment, Message, HomeAd, SupportRequest, TextPost, AlertLog, Collection, Report, Payout, Coupon, Boost, AuditLogEntry, TEXT_CATEGORIES };
+
+// ========== EMAIL OTP (signup / login one-time codes) ==========
+// Only an HMAC of the code is stored. The document auto-expires (TTL index) and is deleted on first successful use.
+const OtpChallengeSchema = new Schema({
+  email: { type: String, required: true, lowercase: true, trim: true },
+  purpose: { type: String, enum: ['signup', 'login'], required: true },
+  codeHash: { type: String, required: true },
+  payload: { type: Schema.Types.Mixed, default: null, select: false }, // signup: { passwordHash, name, username, refCode, consent }
+  attempts: { type: Number, default: 0 },
+  sendCount: { type: Number, default: 1 },
+  hourStart: { type: Date, default: Date.now },
+  lastSentAt: { type: Date, default: Date.now },
+  expiresAt: { type: Date, required: true }
+});
+OtpChallengeSchema.index({ email: 1, purpose: 1 }, { unique: true });
+OtpChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+const OtpChallenge = mongoose.models.OtpChallenge || mongoose.model('OtpChallenge', OtpChallengeSchema);
+
+module.exports = { OtpChallenge, ConsentLog, User, Preset, Order, Download, Share, ShortLink, ShareClick, Comment, Message, HomeAd, SupportRequest, TextPost, AlertLog, Collection, Report, Payout, Coupon, Boost, AuditLogEntry, TEXT_CATEGORIES };

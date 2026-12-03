@@ -100,7 +100,7 @@ check('security.txt has a future Expires date', exp && new Date(exp) > new Date(
 
 // 9. Unauthenticated write routes must be on the known-public list.
 const PUBLIC_WRITES = new Set([
-  'auth.js POST /signup', 'auth.js POST /login', 'auth.js POST /logout', 'auth.js POST /forgot-password', 'auth.js POST /request-reset', 'auth.js POST /reset-password',
+  'auth.js POST /signup', 'auth.js POST /signup/verify', 'auth.js POST /login/verify', 'auth.js POST /otp/resend', 'auth.js POST /login', 'auth.js POST /logout', 'auth.js POST /forgot-password', 'auth.js POST /request-reset', 'auth.js POST /reset-password',
   'cashfree.js POST /webhook', 'phonepe.js POST /webhook', 'auth.js POST /verify-email', 'payments.js POST /webhook', 'payments.js POST /youpi/webhook',
   'presets.js POST /:id/download', 'presets.js POST /:id/view', 'presets.js POST /:id/ad-impression', 'presets.js POST /:id/share',
   'texts.js POST /:id/view', 'texts.js POST /:id/copy', 'texts.js POST /:id/share',
@@ -158,6 +158,8 @@ check('Cookie banner offers Reject, Customize and per-purpose choices', /data-co
 check('Trackers wait for the matching consent (GA=analytics, Pixel=marketing)', /c\.analytics && GA_OK/.test(tr) && /c\.marketing && PX_OK/.test(tr));
 check('Consent choices are recorded on the server', /\/api\/legal\/consent/.test(cc) && /router\.post\('\/consent'/.test(read('backend/routes/legal.js')));
 const val = read('backend/utils/validators.js');
+check('E-mail one-time codes: crypto-random, HMAC-hashed, expiring, attempt-limited', (() => { try { const o = read('backend/utils/emailOtp.js'); return /crypto\.randomInt/.test(o) && /createHmac/.test(o) && /timingSafeEqual/.test(o) && /MAX_ATTEMPTS/.test(o) && !/Math\.random/.test(o) && /expireAfterSeconds/.test(read('backend/models/index.js')); } catch (_) { return false; } })());
+check('Share/short codes use crypto-random (not Math.random)', !/Math\.random/.test(read('backend/routes/share.js')));
 check('Signup requires Terms/Privacy acceptance and 18+ confirmation, and stores the record', /acceptTerms/.test(val) && /ageConfirmed/.test(val) && /consent:\s*\{\s*termsVersion/.test(authRoute));
 const priv = read('frontend/privacy.html');
 const claimsMfa = /two-step|two-factor|2fa/i.test(priv);
