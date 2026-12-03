@@ -1,0 +1,127 @@
+services:
+  - type: web
+    name: presethub
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_URL
+        value: https://presethub.site
+      - key: ADSENSE_CLIENT
+        value: ca-pub-3554311294133493
+      - key: NODE_VERSION
+        value: 20.11.0
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: PAYOUT_ENC_KEY
+        sync: false
+      - key: CREATOR_SHARE
+        value: "0.8"
+      - key: PAYOUT_MIN_RUPEES
+        value: "100"
+      - key: GA_MEASUREMENT_ID
+        sync: false
+      - key: META_PIXEL_ID
+        sync: false
+      - key: GSC_VERIFICATION_TOKEN
+        sync: false
+      - key: TELEGRAM_CHANNEL_ID
+        sync: false
+      - key: ADMIN_ALERT_EMAIL
+        sync: false
+      - key: PAYOUT_AUTO_APPROVE_RUPEES
+        value: "500"
+      - key: PRO_PRICE_MONTHLY
+        value: "49"
+      - key: PRO_PRICE_QUARTERLY
+        value: "129"
+      - key: PRO_PRICE_YEARLY
+        value: "399"
+      - key: VIRAL_SCORE
+        value: "300"
+      - key: AUTO_HIDE_REPORTS
+        value: "5"
+      - key: BACKUP_DAILY
+        value: "on"
+      - key: DB_LIMIT_MB
+        value: "512"
+      - key: LOGIN_LOCK_AFTER
+        value: "8"
+      - key: SIGNUP_PER_HOUR
+        value: "10"
+      - key: UPLOAD_PER_HOUR
+        value: "30"
+      # Admins must enable an authenticator app before the admin API works. Turn 2FA on for your admin account first, then keep this on.
+      - key: ADMIN_REQUIRE_2FA
+        value: "on"
+      - key: ADMIN_PASSWORD
+        sync: false
+      # NOTE: sandbox = test payments only. Change to "production" (with live Cashfree keys) before accepting real money.
+      - key: CASHFREE_ENV
+        value: sandbox
+      - key: CASHFREE_APP_ID
+        sync: false
+      - key: CASHFREE_SECRET_KEY
+        sync: false
+      - key: CASHFREE_API_VERSION
+        value: 2025-01-01
+      # PhonePe PG: sandbox = test payments only; switch PHONEPE_ENV to "production" with live credentials.
+      - key: PAYMENT_PROVIDER
+        value: ""
+      - key: PHONEPE_ENV
+        value: sandbox
+      - key: PHONEPE_CLIENT_ID
+        sync: false
+      - key: PHONEPE_CLIENT_SECRET
+        sync: false
+      - key: PHONEPE_CLIENT_VERSION
+        value: "1"
+      - key: PHONEPE_WEBHOOK_USERNAME
+        sync: false
+      - key: PHONEPE_WEBHOOK_PASSWORD
+        sync: false
+      - key: YOUPI_API_URL
+        sync: false
+      - key: YOUPI_MERCHANT_ID
+        sync: false
+      - key: YOUPI_API_KEY
+        sync: false
+      - key: YOUPI_WEBHOOK_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_CHAT_ID
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@presethub.site
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: API_BASE
+        value: https://presethub.site/api
+      - key: LEGAL_ENTITY_NAME
+        sync: false
+      - key: LEGAL_ADDRESS
+        sync: false
+      - key: GRIEVANCE_OFFICER_NAME
+        sync: false
+      - key: GRIEVANCE_OFFICER_ADDRESS
+        sync: false
+      - key: ADMIN_TELEGRAM_IDS
+        sync: false
+      - key: BACKUP_ENC_KEY
+        sync: false

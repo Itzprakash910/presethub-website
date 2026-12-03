@@ -1,0 +1,58 @@
+{
+  "name": "presethub-backend",
+  "version": "3.25.6",
+  "description": "PresetHub production backend \u2014 MongoDB + GridFS media storage + PWA + SEO + integrated Telegram bot",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "bot": "node bot.js",
+    "bot:dev": "nodemon bot.js",
+    "backup": "node backup.js",
+    "create-admin": "node create-admin.js",
+    "generate-vapid": "node scripts/generate-vapid.js",
+    "security:check": "node scripts/security-check.js",
+    "bot:test": "node scripts/bot-selftest.js",
+    "consent:test": "node scripts/consent-selftest.js",
+    "totp:test": "node scripts/totp-selftest.js",
+    "test": "npm run bot:test && npm run consent:test && npm run totp:test && npm run qr:test && npm run fixes:test && npm run phonepe:test && npm run profile:test && npm run coupon:test && npm run ratelimit:test && npm run hardening:test && npm run otp:test && npm run security:check",
+    "qr:test": "node scripts/qr-selftest.js",
+    "fixes:test": "node scripts/fixes-selftest.js",
+    "phonepe:test": "node scripts/phonepe-selftest.js",
+    "profile:test": "node scripts/profile-selftest.js",
+    "coupon:test": "node scripts/coupon-selftest.js",
+    "ratelimit:test": "node scripts/ratelimit-selftest.js",
+    "hardening:test": "node scripts/hardening-selftest.js",
+    "otp:test": "node scripts/otp-selftest.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "bcryptjs": "2.4.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "2.8.5",
+    "dotenv": "16.4.7",
+    "express": "^4.21.2",
+    "express-async-errors": "^3.1.1",
+    "express-rate-limit": "^7.4.1",
+    "express-validator": "^7.2.1",
+    "form-data": "^4.0.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "9.0.2",
+    "mongoose": "^8.9.0",
+    "morgan": "^1.10.0",
+    "multer": "^2.0.0",
+    "telegraf": "^4.16.3",
+    "uuid": "^9.0.1",
+    "web-push": "^3.6.7"
+  },
+  "optionalDependencies": {
+    "esbuild": "^0.25.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  },
+  "engines": {
+    "node": "20.x"
+  }
+}
