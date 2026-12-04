@@ -1,11 +1,17 @@
 # Changelog
 
+## 3.26.2 — Fixes from Search Console, PageSpeed and ads testing
+- **Ads/promotions:** "Save ad" failed with "Too many fields" (form sends 11 fields, limit was 10). Limits raised, so ads can be created and show between presets.
+- **Search Console:** removed `bluetooth`/`interest-cohort` from Permissions-Policy (Googlebot reported "Unrecognized feature"); `robots.txt` now allows `/api/ads/feed`; `/index.html` 301-redirects to `/`.
+- **PageSpeed:** profile photos are served as 320px WebP (a 3.6 MB original was shown at 68x90).
+- **Admin Users:** full row/column table (role, status, Pro plan + expiry, presets, views, downloads, earnings, orders/spent, followers, joined, last active) and a Manage window: make/remove admin with role, give/remove Pro days, block, delete, reset password, sign out, notify.
+
 ## 3.26.1 — Super-admin controls
 - **Admin > Site controls & security** (Super Admin only): maintenance/read-only mode, IP block list (with expiry; your own and allow-listed IPs can never be blocked), emergency "sign out all users", per-user "Sign out everywhere", and an **environment health** checklist (shows only Set/Missing/Weak, never values).
 - **ADMIN_PATH:** optional secret admin URL; `/admin` and `/admin.html` then return 404 and raise an info alert.
 - **Tests:** `controls:test`, `secrets:scan` (no keys/passwords/personal e-mails in code), wiring and exposure checks run in `npm test`.
 
-## 3.26.0 (addendum 2026-12-03) — Gmail mail system, alerts, admin UI, wiring check
+## 3.26.2 (addendum 2026-12-03) — Gmail mail system, alerts, admin UI, wiring check
 - **Gmail e-mail:** `GMAIL_USER` + `GMAIL_APP_PASSWORD` (Google App password). One shared sender (`utils/mailer.js`) now serves signup/login codes, password-reset link, e-mail verification and admin alerts. Resend still works as fallback.
 - **OTP codes** are now 6 letters+digits (e.g. `K7P4ZB`, no 0/O/1/I/L), 10 min, single use, 5 tries, HMAC-stored.
 - **Alerts (Gmail + Telegram):** non-admin touching the admin API, admin without 2FA blocked, bursts of access-denied answers, placeholder admin account found.
@@ -13,7 +19,7 @@
 - **Admin UI:** mobile card tables with column labels, 14 missing icons (no more black squares), tidier buttons and sticky section nav.
 - **Tests:** `npm run wiring:check` (every frontend API call has a backend route, every button has a handler), mail self-test, 52 security checks incl. "no code/secret files in the public folder".
 
-## 3.26.0 (2026-12-03) — Admin hardening, schema, CI scanning
+## 3.26.2 (2026-12-03) — Admin hardening, schema, CI scanning
 - **Admin 2FA gate:** `ADMIN_REQUIRE_2FA=on` (set in `render.yaml`) blocks the admin API for any admin without an authenticator app. Enable 2FA for your admin account first (`/api/auth/mfa/setup`).
 - **Admin auto-lock:** admin panel signs out after 15 minutes of inactivity.
 - **Admin UI:** sticky header + section nav, clearer tables/cards, visible focus states, security note.
@@ -35,7 +41,7 @@
 
 ---
 
-## PresetHub v3.26.0 – audit hardening patch
+## PresetHub v3.26.2 – audit hardening patch
 
 ## Security fixes
 - Removed startup-time privilege escalation: an existing non-admin account matching `ADMIN_EMAIL` is never promoted.
@@ -134,11 +140,11 @@ Based on the PageSpeed Insights reports (mobile + desktop, Nov 6 2026) and a cod
 - All asset URLs unified to `?v=3.25.5` (they are cached for a year); `backend/.npmrc` (`save-exact`).
 - Still needs you: commit a `package-lock.json`, run `npm audit`, Atlas network rules, `TRUST_PROXY_HOPS`.
 
-## v3.26.0 — footer consistency (all pages look like Home)
+## v3.26.2 — footer consistency (all pages look like Home)
 - `content.css`: removed the footer overrides (margin 40px, 15.2px headings, different grid, underlined links, single column on phones) that made every content page differ from Home. All static pages now use the footer rules of `style.css` only.
 - Server-rendered pages (preset view, profile, shayari/text, tags, preset lists; `server.js`, `seo/listPages.js`, `seo/shayariPages.js`): the footer was placed *inside* the page container (narrower, inset by 16px on phones). It now sits after `</main>`, full width, exactly like Home; `style.css` removes the extra bottom spacing so the gap above the footer is Home's 48px.
 - Verified in a real browser at 1280px and 390px: footer width, padding, margin, radius, grid columns, gaps, heading and link sizes are identical to Home on all 15 static pages and on the server-rendered page structures.
-- Assets bumped to `?v=3.26.0` (+ service-worker cache names) so visitors get the new CSS despite the 1-year cache.
+- Assets bumped to `?v=3.26.2` (+ service-worker cache names) so visitors get the new CSS despite the 1-year cache.
 
 ---
 

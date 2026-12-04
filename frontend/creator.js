@@ -58,7 +58,7 @@
 
     main.innerHTML = `
       <section class="cd-card cd-head" aria-label="Profile">
-        <div class="cd-avatar">${p.avatar ? `<img src="${esc(p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer-when-downgrade">` : initial}</div>
+        <div class="cd-avatar">${p.avatar ? `<img src="${esc(/\/media\/[a-f0-9]{24}$/i.test(String(p.avatar)) ? p.avatar + '?w=320' : p.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer-when-downgrade">` : initial}</div>
         <div>
           <h1 class="cd-name">${esc(p.name || p.username)}</h1>
           <div class="cd-muted">@${esc(p.username)} · ${p.followers} followers · ${p.following} following · member since ${when(p.memberSince)}</div>

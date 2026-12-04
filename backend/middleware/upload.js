@@ -78,7 +78,7 @@ const bulkUploadFields = multer({
 const uploadAdImage = multer({
   storage: multer.memoryStorage(),
   fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, parts: 12 }
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 30, parts: 32 }
 }).single('image');
 
 const uploadAvatar = multer({

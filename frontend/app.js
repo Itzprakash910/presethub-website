@@ -59,7 +59,7 @@
   const avatarTag = (src, name, cls='') => {
     const initial = esc(String(name || 'U').trim().charAt(0).toUpperCase() || 'U');
     if (!src) return `<span class="avatar-fallback ${cls}" aria-hidden="true">${initial}</span>`;
-    return `<span class="avatar-shell ${cls}"><img src="${esc(assetUrl(src))}" alt="${esc(name || 'User')} profile photo" loading="lazy" decoding="async" data-ph-img="avatar"><span class="avatar-fallback" hidden aria-hidden="true">${initial}</span></span>`;
+    return `<span class="avatar-shell ${cls}"><img src="${esc(thumbUrl(src, 320))}" alt="${esc(name || 'User')} profile photo" loading="lazy" decoding="async" data-ph-img="avatar"><span class="avatar-fallback" hidden aria-hidden="true">${initial}</span></span>`;
   };
   // Public GridFS previews can be requested as a smaller WebP (?w=); the server falls back to the original if it cannot resize.
   const thumbUrl = (v, w) => { const u = assetUrl(v); return w && /\/media\/[a-f0-9]{24}$/i.test(u) ? `${u}?w=${w}` : u; };
@@ -577,7 +577,7 @@
 
   function creatorCard(u) {
     const name = u.name || u.username || 'Creator';
-    const avatar = u.avatar ? imgTag(u.avatar, `${name} profile photo`, 'creator-avatar-img') : `<span class="creator-avatar-fallback">${esc(name.charAt(0).toUpperCase())}</span>`;
+    const avatar = u.avatar ? imgTag(u.avatar, `${name} profile photo`, 'creator-avatar-img', 320) : `<span class="creator-avatar-fallback">${esc(name.charAt(0).toUpperCase())}</span>`;
     const own = state.user && String(state.user.id) === String(u.id);
     return `<article class="creator-card" data-creator-id="${esc(u.id)}">
       <button class="creator-main" data-action="profile" data-id="${esc(u.id)}" aria-label="Open ${esc(name)} profile">
@@ -1144,7 +1144,7 @@
       const profileLink = profileUrl(u);
       openModal(`<div class="creator-action-menu">
         <div class="creator-menu-head">
-          <div class="profile-avatar mini">${u.avatar ? imgTag(u.avatar, `${esc(u.name || 'Creator')} avatar`) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
+          <div class="profile-avatar mini">${u.avatar ? imgTag(u.avatar, `${esc(u.name || 'Creator')} avatar`, '', 320) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
           <div><span class="eyebrow">CREATOR</span><h2>${esc(u.name || u.username || 'Creator')}</h2><small>@${esc(u.username || 'creator')}</small></div>
         </div>
         <div class="creator-menu-grid">
@@ -1177,7 +1177,7 @@
         <div class="profile-view professional-profile">
           <div class="profile-cover"></div>
           <div class="profile-head profile-head-pro">
-            <div class="profile-avatar">${u.avatar ? imgTag(u.avatar, `${u.name || 'Creator'} avatar`) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
+            <div class="profile-avatar">${u.avatar ? imgTag(u.avatar, `${u.name || 'Creator'} avatar`, '', 320) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
             <div class="profile-main"><span class="eyebrow">CREATOR PROFILE</span><h2>${esc(u.name || u.username || 'Creator')}</h2><p class="profile-handle">@${esc(u.username || 'creator')}</p><p class="profile-bio">${esc(u.bio || 'Preset creator on PresetHub.')}</p></div>
             <div class="profile-actions">${state.user && state.user.id !== u.id ? `<button class="btn btn-primary" data-action="follow" data-id="${esc(u.id)}"><i class="fas fa-user-plus"></i> ${following ? 'Following' : 'Follow'}</button>${following ? `<button class="btn btn-message profile-message-btn" data-action="chat" data-id="${esc(u.id)}"><i class="fas fa-message" aria-hidden="true"></i><span>Message</span></button>` : ''}` : `<button class="btn btn-outline" data-action="edit-profile"><i class="fas fa-pen"></i> Edit profile</button>`}</div>
           </div>
@@ -1195,7 +1195,7 @@
     const u = state.user;
     openModal(`<div class="profile-edit-panel"><span class="eyebrow">ACCOUNT SETTINGS</span><h2>Edit profile</h2><form id="profileForm">
       <div class="form-grid"><div class="form-group"><label>Name</label><input name="name" value="${esc(u.name || '')}" maxlength="50"></div><div class="form-group"><label>Username</label><input name="username" value="${esc(u.username || '')}" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"></div></div>
-      <div class="profile-avatar-upload"><div class="profile-avatar-preview">${u.avatar ? imgTag(u.avatar, 'Current profile image') : '<i class="fas fa-user"></i>'}</div><div class="form-group"><label>Profile image</label><input name="avatarFile" id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG or WEBP · max 5MB. Upload continues/resumes if you leave the page.</small></div></div>
+      <div class="profile-avatar-upload"><div class="profile-avatar-preview">${u.avatar ? imgTag(u.avatar, 'Current profile image', '', 320) : '<i class="fas fa-user"></i>'}</div><div class="form-group"><label>Profile image</label><input name="avatarFile" id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG or WEBP · max 5MB. Upload continues/resumes if you leave the page.</small></div></div>
       <div class="form-group"><label>Bio</label><textarea name="bio" maxlength="500">${esc(u.bio || '')}</textarea></div>
       <div class="form-grid"><div class="form-group"><label><i class="fab fa-instagram"></i> Instagram</label><input name="instagram" value="${esc(u.socialLinks?.instagram || '')}" placeholder="https://instagram.com/username"></div><div class="form-group"><label><i class="fab fa-youtube"></i> YouTube</label><input name="youtube" value="${esc(u.socialLinks?.youtube || '')}" placeholder="https://youtube.com/@username"></div><div class="form-group"><label><i class="fab fa-x-twitter"></i> X / Twitter</label><input name="twitter" value="${esc(u.socialLinks?.twitter || '')}" placeholder="https://x.com/username"></div><div class="form-group"><label><i class="fas fa-globe"></i> Website</label><input name="website" value="${esc(u.socialLinks?.website || '')}" placeholder="https://example.com"></div></div>
       <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> Save profile</button></form></div>`);
@@ -1531,7 +1531,7 @@
       const r = await api(`/presets/global-search?q=${encodeURIComponent(q)}`);
       const box = $('#searchEntityResults');
       if (box) {
-        const users = (r.users||[]).map(u => `<button class="search-entity user" data-action="profile" data-id="${esc(u.id)}"><span class="search-entity-avatar">${u.avatar?`<img src="${esc(assetUrl(u.avatar))}" alt="">`:esc((u.name||'U').charAt(0).toUpperCase())}</span><span><b>${esc(u.name||u.username||'User')}</b><small>@${esc(u.username||'user')} · ${u.followers||0} followers</small></span></button>`).join('');
+        const users = (r.users||[]).map(u => `<button class="search-entity user" data-action="profile" data-id="${esc(u.id)}"><span class="search-entity-avatar">${u.avatar?`<img src="${esc(thumbUrl(u.avatar, 320))}" alt="">`:esc((u.name||'U').charAt(0).toUpperCase())}</span><span><b>${esc(u.name||u.username||'User')}</b><small>@${esc(u.username||'user')} · ${u.followers||0} followers</small></span></button>`).join('');
         const cats = (r.categories||[]).map(c => `<button class="search-chip" data-action="category" data-category="${esc(c.name)}">Category: ${esc(c.name)} <small>${c.count}</small></button>`).join('');
         const tags = (r.tags||[]).map(t => `<button class="search-chip" data-action="tag-search" data-tag="${esc(t.name)}">#${esc(t.name)} <small>${t.count}</small></button>`).join('');
         const presetResults=(r.presets||[]).slice(0,6).map(p=>`<button class="search-entity preset" data-action="view-preset" data-id="${esc(p.id)}"><span class="search-entity-avatar">${imgTag(p.previewImage,p.name,'')}</span><span><b>${esc(p.name)}</b><small>${esc(p.category||'General')} · ${esc(p.author||'Creator')} · ${money(p.price)}</small></span><i class="fas fa-arrow-right"></i></button>`).join('');
@@ -1549,7 +1549,7 @@
       const r = await api(`/presets/global-search?q=${encodeURIComponent(q)}`);
       const rows = [];
       (r.presets||[]).slice(0,5).forEach(p => rows.push(`<button class="suggestion-item" data-action="view-preset" data-id="${esc(p.id)}"><span class="suggestion-thumb">${imgTag(p.previewImage,p.name,'')}</span><span><strong>${esc(p.name)}</strong><small>${esc(p.author||'Creator')} · ${esc(p.category||'General')}</small></span><i class="fas fa-arrow-right"></i></button>`));
-      (r.users||[]).slice(0,3).forEach(u => rows.push(`<button class="suggestion-item" data-action="profile" data-id="${esc(u.id)}"><span class="suggestion-thumb">${u.avatar?imgTag(u.avatar,u.name,''):esc((u.name||'U').charAt(0))}</span><span><strong>${esc(u.name||u.username)}</strong><small>@${esc(u.username||'user')}</small></span><i class="fas fa-user"></i></button>`));
+      (r.users||[]).slice(0,3).forEach(u => rows.push(`<button class="suggestion-item" data-action="profile" data-id="${esc(u.id)}"><span class="suggestion-thumb">${u.avatar?imgTag(u.avatar,u.name,'',320):esc((u.name||'U').charAt(0))}</span><span><strong>${esc(u.name||u.username)}</strong><small>@${esc(u.username||'user')}</small></span><i class="fas fa-user"></i></button>`));
       (r.categories||[]).slice(0,3).forEach(c => rows.push(`<button class="suggestion-item" data-action="category" data-category="${esc(c.name)}"><span class="suggestion-google"><i class="fas fa-layer-group"></i></span><span><strong>${esc(c.name)}</strong><small>${c.count} presets</small></span><i class="fas fa-arrow-right"></i></button>`));
       (r.tags||[]).slice(0,4).forEach(t => rows.push(`<button class="suggestion-item" data-action="tag-search" data-tag="${esc(t.name)}"><span class="suggestion-google"><i class="fas fa-hashtag"></i></span><span><strong>#${esc(t.name)}</strong><small>${t.count} presets</small></span><i class="fas fa-arrow-right"></i></button>`));
       box.innerHTML = rows.join('') || `<div class="suggestion-empty">No results found for “${esc(q)}”</div>`;

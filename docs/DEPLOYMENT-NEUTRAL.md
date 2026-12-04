@@ -1,4 +1,4 @@
-# Hosting-neutral deployment guide (PresetHub 3.26.0 hardened)
+# Hosting-neutral deployment guide (PresetHub 3.26.2 hardened)
 
 ## Runtime
 - Node.js 20.x

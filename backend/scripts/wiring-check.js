@@ -40,7 +40,7 @@ for (const f of list('frontend', /\.js$/)) {
   const s = read(f);
   for (const m of s.matchAll(/\bapi\(\s*([`'])(\/[^`'?]*)/g)) {
     calls++;
-    const base = { 'frontend/admin-v32.js': '/api/admin', 'frontend/admin-controls.js': '/api/admin', 'frontend/texts.js': '/api/texts' }[f] || '/api';
+    const base = { 'frontend/admin-v32.js': '/api/admin', 'frontend/admin-controls.js': '/api/admin', 'frontend/admin-users.js': '/api/admin', 'frontend/texts.js': '/api/texts' }[f] || '/api';
     const p = base + m[2].replace(/\$\{[^}]*\}/g, 'X');
     let after = s.slice(m.index + 4, m.index + 260);
     const nxt = after.search(/\bapi\(/); if (nxt > 0) after = after.slice(0, nxt);

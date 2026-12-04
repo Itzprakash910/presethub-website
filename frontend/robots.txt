@@ -11,6 +11,7 @@ Allow: /api/features/daily
 Allow: /api/features/leaderboard
 Allow: /api/users/top
 Allow: /api/ads/home
+Allow: /api/ads/feed
 Disallow: /api/presets/*/download
 Disallow: /api/presets/*/file
 Disallow: /api/
@@ -35,6 +36,7 @@ Allow: /api/features/daily
 Allow: /api/features/leaderboard
 Allow: /api/users/top
 Allow: /api/ads/home
+Allow: /api/ads/feed
 Disallow: /api/presets/*/download
 Disallow: /api/presets/*/file
 Disallow: /api/
@@ -56,6 +58,7 @@ Allow: /api/features/daily
 Allow: /api/features/leaderboard
 Allow: /api/users/top
 Allow: /api/ads/home
+Allow: /api/ads/feed
 Disallow: /api/presets/*/download
 Disallow: /api/presets/*/file
 Disallow: /api/

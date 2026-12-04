@@ -1,6 +1,6 @@
 {
   "name": "presethub",
-  "version": "3.26.0",
+  "version": "3.26.2",
   "private": true,
   "description": "PresetHub \u2013 Lightroom preset marketplace (Railway-ready root)",
   "engines": {

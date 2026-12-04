@@ -1,11 +1,11 @@
-const STATIC_CACHE = 'presethub-static-v21';
+const STATIC_CACHE = 'presethub-static-v22';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v8';
 const CORE = [
-  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.0', '/style.css?v=3.26.0', '/app.js?v=3.26.0', '/qr.js?v=3.26.0', '/share-card.js?v=3.26.0', '/texts.js?v=3.26.0', '/shayari/',
+  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.2', '/app.js?v=3.26.2', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.2', '/shayari/',
   '/privacy.html', '/terms.html', '/about.html', '/blog.html',
   '/creator-program.html', '/faq.html', '/contact.html',
-  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.0', '/download-app.js?v=3.26.0'
+  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.2', '/download-app.js?v=3.26.2'
 ];
 
 self.addEventListener('install', e => e.waitUntil(

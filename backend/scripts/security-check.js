@@ -208,6 +208,20 @@ check('Admin site controls (maintenance, IP block, sign-out-all) are Super Admin
 check('Hidden admin URL option (ADMIN_PATH) exists', /ADMIN_PATH/.test(read('backend/server.js')) && /ADMIN_PATH/.test(read('backend/.env.example')));
 check('.env.example documents the new keys (GMAIL_*, ADMIN_PATH, IP_BLOCK)', ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'ADMIN_PATH', 'IP_BLOCK'].every(k => read('backend/.env.example').includes(k)));
 
+// v3.26.2 fixes from Search Console / PageSpeed / ads testing
+{
+  const srv2 = read('backend/server.js');
+  const pp = (srv2.match(/Permissions-Policy',\s*'([^']*)'/) || [])[1] || '';
+  check('Permissions-Policy only uses features every browser/Googlebot recognises (no bluetooth / interest-cohort)', pp.length > 0 && !/bluetooth|interest-cohort/.test(pp));
+  check('robots.txt lets Google read the public ads feed and presets API (needed to render the home page)', /Allow: \/api\/ads\/feed/.test(srv2) && /Allow: \/api\/ads\/feed/.test(read('frontend/robots.txt')) && /Allow: \/api\/presets/.test(read('frontend/robots.txt')));
+  const up = read('backend/middleware/upload.js');
+  const lim = up.match(/uploadAdImage = multer\(\{[\s\S]*?fields:\s*(\d+),\s*parts:\s*(\d+)/);
+  check('Ad form (11 text fields + 1 image) fits the upload limits, so "Save ad" works', !!lim && Number(lim[1]) >= 15 && Number(lim[2]) >= 20);
+  check('Avatars are served as small WebP thumbnails (no 3 MB originals)', (read('frontend/app.js').match(/thumbUrl\((?:src|u\.avatar), 320\)/g) || []).length >= 2 && /w=320/.test(read('frontend/creator.js')));
+  check('/index.html redirects to / (one canonical home URL)', /req\.path === '\/index\.html'/.test(srv2));
+  check('Admin Users table shows all columns and has a Manage window (role, Pro, block, delete)', /users-wide/.test(read('frontend/admin.js')) && /umRole/.test(read('frontend/admin-users.js')) && /umPro|data-um-pro/.test(read('frontend/admin-users.js')));
+}
+
 // Report
 let failed = 0;
 for (const r of results) {
