@@ -59,7 +59,7 @@ const fileFilter = (req, file, cb) => {
 const uploadFields = multer({
   storage: multer.memoryStorage(),
   fileFilter,
-  limits: { fileSize: 100 * 1024 * 1024, files: 2, fields: 20, parts: 25 }
+  limits: { fileSize: 19 * 1024 * 1024, files: 2, fields: 20, parts: 25 }
 }).fields([
   { name: 'file', maxCount: 1 },
   { name: 'previewImage', maxCount: 1 }
@@ -69,7 +69,7 @@ const bulkUploadFields = multer({
   storage: multer.memoryStorage(),
   fileFilter,
   // Bulk uploads use a smaller per-file limit to prevent multi-GB RAM pressure.
-  limits: { fileSize: 25 * 1024 * 1024, files: 16, fields: 24, parts: 48 }
+  limits: { fileSize: 19 * 1024 * 1024, files: 16, fields: 24, parts: 48 }
 }).fields([
   { name: 'files', maxCount: 8 },
   { name: 'previewImages', maxCount: 8 }
@@ -97,8 +97,8 @@ function validateParsedUploads(req) {
   ];
   for (const file of all) validateUploadedFile(file);
   const total = all.reduce((sum, file) => sum + Number(file.size || file.buffer?.length || 0), 0);
-  if ((req.files?.files?.length || 0) > 0 && total > 200 * 1024 * 1024) {
-    throw new Error('Bulk upload total size cannot exceed 200MB per request');
+  if ((req.files?.files?.length || 0) > 0 && total > 50 * 1024 * 1024) {
+    throw new Error('Bulk upload total size cannot exceed 50MB per request');
   }
   return true;
 }

@@ -500,7 +500,42 @@ app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res
     const id = new mongoose.Types.ObjectId(req.params.id);
     const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: 'presethub_media' });
     const meta = await db.collection('presethub_media.files').findOne({ _id: id });
-    if (!meta) return res.status(404).end();
+    if (!meta) {
+      // Telegram-backed media: file bytes live in the private channel; MongoDB
+      // keeps the mapping and authorization metadata. Legacy GridFS remains readable.
+      const telegramStorage = require('./config/telegramStorage');
+      const telegramFile = await telegramStorage.openTelegramMedia(id.toString());
+      if (!telegramFile) return res.status(404).end();
+      const tm = telegramFile.meta;
+      const kind = String(tm.metadata?.kind || 'legacy');
+      const contentType = String(tm.contentType || 'application/octet-stream').toLowerCase();
+      if (kind === 'legacy' && !contentType.startsWith('image/')) return res.status(404).end();
+      if (kind === 'preset') {
+        const mediaUrl = `${SITE_URL}/media/${id.toString()}`;
+        const preset = await Preset.findOne({ $or: [{ fileUrl: mediaUrl }, { fileUrl: { $regex: `${id.toString()}$` } }] })
+          .select('_id authorId price status fileUrl originalName').lean();
+        if (!preset || preset.status !== 'approved') return res.status(404).end();
+        const isOwner = req.user && String(preset.authorId) === String(req.user.id);
+        const isAdmin = req.user?.role === 'admin';
+        if (!isOwner && !isAdmin && Number(preset.price || 0) > 0) {
+          if (!req.user) return res.status(401).json({ error: 'Authentication required' });
+          const paid = await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' });
+          if (!paid) return res.status(403).json({ error: 'Purchase required' });
+        }
+      }
+      res.setHeader('Content-Type', kind === 'preset' ? 'application/octet-stream' : (contentType.startsWith('image/') ? contentType : 'application/octet-stream'));
+      res.setHeader('Cache-Control', kind === 'preset' ? 'private, no-store' : 'public, max-age=31536000, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (kind !== 'preset') res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      if (tm.length) res.setHeader('Content-Length', String(tm.length));
+      if (req.query.download === '1') {
+        const filename = String(tm.fileName || 'download').replace(/[\\r\\n"\\\\]/g, '_');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      }
+      telegramFile.stream.on('error', () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+      res.on('close', () => { if (!res.writableEnded) telegramFile.stream.destroy(); });
+      return telegramFile.stream.pipe(res);
+    }
 
     const kind = String(meta.metadata?.kind || 'legacy');
     const contentType = String(meta.contentType || 'application/octet-stream').toLowerCase();
