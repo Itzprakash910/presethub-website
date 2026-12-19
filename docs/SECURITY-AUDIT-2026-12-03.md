@@ -46,3 +46,21 @@ HS256-pinned JWT + session versioning, httpOnly/Secure/SameSite cookies, double-
 | Lockfile + `npm audit` | **You must do** (no network here) |
 
 Honest note: nobody can guarantee #1 on Google. The code now removes technical blockers; ranking needs useful content, backlinks and time.
+
+## Follow-up (19 Dec 2026): what changed after this review
+
+| Item | Status |
+| --- | --- |
+| E-mail change without a password (`PUT /api/users/me`) | Fixed. Needs `currentPassword`; the old address gets a notice. Covered by `session-selftest`. |
+| Telegram bot token accepted as a full web session, and renewable into a 7-day session | Fixed. Bot tokens act only as the bot; `refresh-token` refuses them; they never go into a cookie. Covered by `session-selftest`. |
+| Admin two-step check looked only at the account flag | Fixed. The session must carry the `mfa` claim from the authenticator code (`middleware/adminMfa.js`). Admins sign out and sign in once after the update. |
+| `npm audit`: 2 critical, 2 high, 1 moderate in production dependencies | Fixed. mongoose 9.13.6, nodemailer 10.6.8, sharp 0.35.6; `uuid` removed (built-in `crypto.randomUUID`). `npm audit --omit=dev` now reports 0. |
+| Lockfile not committed | Fixed. `backend/package-lock.json` is committed, as `.npmrc` asks. |
+| Rate-limit and visitor maps were cleared completely at their cap | Fixed. Oldest entries are evicted instead (`utils/boundedMap.js`, `deps-selftest`). |
+| Node version | mongoose 9 needs Node 20.19 or newer. `NODE_VERSION` in `render.yaml` and `.env.example` is now 20.19.0. |
+| Version tags (`?v=3.26.2`) edited by hand in 20+ files | Checked by `scripts/version-check.js`, which runs in `npm test`. |
+| Docs: outdated structure map (Clerk, removed files), overlapping review series | Structure map regenerated from the repo; review series archived in `docs/archive/`; docs index and root README added. |
+
+**Deliberately not changed:** `frontend/admin.js` and `frontend/admin-v32.js` are both loaded by `admin.html`, and both contain overview logic. `admin.js` is not dead code: it provides ads, support, the users list, broadcast, the presets list and the theme toggle. Merging the two needs a browser test of every admin tab, which this review could not run.
+
+**Not verified in this environment:** live MongoDB queries under mongoose 9 (the models were compiled and validated, but no database was available); the admin pages in a browser; a Render deploy with Node 20.19.

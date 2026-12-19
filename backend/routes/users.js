@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const { sendUserMail } = require('../utils/mailer');
 const mongoose = require('mongoose');
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const uuidv4 = () => require('crypto').randomUUID(); // built-in UUID v4 (no uuid package needed)
 const auth = require('../middleware/auth');
 const { User, Preset, Download, SupportRequest } = require('../models');
 const { uploadAvatar, validateParsedUploads, safeImageContentType } = require('../middleware/upload');

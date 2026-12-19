@@ -60,6 +60,7 @@ const lists = new K.TtlStore(30 * 60 * 1000);   // chatId -> list context for pa
 const picks = new K.TtlStore(30 * 60 * 1000);   // chatId -> temporary lookup tables (categories, admin items)
 const limiter = new K.RateLimiter();
 const stats = new K.BotStats();
+const { trimOldest } = require('./utils/boundedMap');
 const lastTouch = new Map();
 const globalLink = { n: 0, first: Date.now() };
 
@@ -179,12 +180,12 @@ async function loadUser(ctx) {
     const now = Date.now();
     if (!lastTouch.has(tid) || now - lastTouch.get(tid) > 60 * 1000) { // at most one write per minute per user
       lastTouch.set(tid, now);
-      if (lastTouch.size > 20000) lastTouch.clear();
+      trimOldest(lastTouch, 20000);
       User.updateOne({ _id: user._id }, { $set: { telegram: TG_PROFILE(ctx.from), lastActive: new Date() }, $inc: { commandsCount: 1 } }).catch(() => {});
     }
   }
   ctx.state.newUser = !user && !knownVisitors.has(tid);
-  if (!user) { knownVisitors.add(tid); if (knownVisitors.size > 20000) knownVisitors.clear(); }
+  if (!user) { knownVisitors.add(tid); trimOldest(knownVisitors, 20000); }
   return user || null;
 }
 // Old versions stored a placeholder profile for every visitor. They hold nothing useful, so they are deleted.

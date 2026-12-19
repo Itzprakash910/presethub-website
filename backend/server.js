@@ -474,6 +474,7 @@ app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 1000 
 app.use(securityGuard); // blocks NoSQL/prototype injection + probes and alerts the admin
 app.use('/api', require('./utils/siteControls').maintenanceGuard);
 // Access-denied bursts: many 401/403/404 answers to one IP in 5 minutes usually mean someone is probing IDs, tokens or admin URLs.
+const { trimOldest } = require('./utils/boundedMap');
 const denyHits = new Map();
 app.use('/api', (req, res, next) => {
   res.on('finish', () => {
@@ -481,7 +482,7 @@ app.use('/api', (req, res, next) => {
     if (/^\/api\/auth\/(me|refresh-token)/.test(req.path)) return; // normal logged-out pings
     const now = Date.now(), ip = req.ip || 'unknown';
     const h = (denyHits.get(ip) || []).filter(t => now - t < 5 * 60 * 1000); h.push(now); denyHits.set(ip, h);
-    if (denyHits.size > 5000) denyHits.clear();
+    if (denyHits.size > 5000) trimOldest(denyHits, 5000);
     if (h.length === 25) securityAlert(req, 'Many access-denied answers from one visitor (probing for other users\' data or admin URLs?)', { denied5min: h.length, path: String(req.originalUrl || '').slice(0, 120) }, 'warning', 30 * 60 * 1000);
   });
   next();
