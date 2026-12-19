@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: security fixes and cleanup
+
+- **Security:** Session tokens are now purpose-bound. Download tickets and other purpose-bound tokens cannot sign in. The Telegram bot's token cannot be renewed into a normal session and is never copied into a browser cookie.
+- **Security:** With `ADMIN_REQUIRE_2FA=on`, the admin API needs a session that passed the authenticator code at sign-in (an `mfa` claim), not only an account with the authenticator turned on. Admins sign out and sign in once after this release. The Telegram bot cannot use the admin API while this is on, and it says so.
+- **Security:** Changing the sign-in e-mail needs the current password. The old address is told about the change.
+- **Docs:** The project structure is regenerated from the repository (the old version still described Clerk and removed files). The Telegram setup guide moved into `docs/`. The earlier security review series moved to `docs/archive/`. Added a docs index and a root README.
+
 ## 3.26.2 — Fixes from Search Console, PageSpeed and ads testing
 - **Ads/promotions:** "Save ad" failed with "Too many fields" (form sends 11 fields, limit was 10). Limits raised, so ads can be created and show between presets.
 - **Search Console:** removed `bluetooth`/`interest-cohort` from Permissions-Policy (Googlebot reported "Unrecognized feature"); `robots.txt` now allows `/api/ads/feed`; `/index.html` 301-redirects to `/`.

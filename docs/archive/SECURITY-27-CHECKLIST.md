@@ -1,5 +1,8 @@
 # 27-step AI app security checklist: PresetHub v3.25.2
 
+> **Archived** — a snapshot of the v3.25.2 review series, superseded by [docs/SECURITY-AUDIT-2026-12-03.md](../SECURITY-AUDIT-2026-12-03.md). Its "remaining risks" list is out of date. Kept for history.
+
+
 Based on "The 27-Step AI App Security Checklist". Method: read-only code inspection of the whole project plus the offline tests listed at the end. **Nothing is marked PASS without evidence.** This is not a certification and not a penetration test.
 
 Legend: PASS = verified in code/config and (where noted) by a test that was run. NEEDS REVIEW = cannot be verified from the code; an action for you is listed. 
