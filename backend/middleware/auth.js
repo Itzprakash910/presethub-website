@@ -46,6 +46,11 @@ const authenticate = async (req, res, next) => {
       throw err;
     }
 
+    // Only a normal sign-in token (no purpose) or the Telegram bot's own 10-minute token may act as a user.
+    // Download tickets and any other purpose-bound token are refused here.
+    if (decoded.purpose && decoded.purpose !== 'bot') {
+      return res.status(401).json({ error: 'Invalid token.', code: 'INVALID_TOKEN' });
+    }
     if (!mongoose.Types.ObjectId.isValid(decoded.id)) {
       return res.status(401).json({
         error: 'Invalid user ID.'
@@ -92,11 +97,14 @@ const authenticate = async (req, res, next) => {
       id: decoded.id,
       email: decoded.email,
       role: user.role,
-      adminRole: user.role === 'admin' ? (user.adminRole || 'super') : ''
+      adminRole: user.role === 'admin' ? (user.adminRole || 'super') : '',
+      mfa: decoded.mfa === true,            // this session passed the authenticator code at sign-in
+      viaBot: decoded.purpose === 'bot'     // Telegram bot token: never a web session
     };
 
     req.token = token;
-    if (req.cookies?.ph_auth !== token && typeof res.cookie === 'function') {
+    // The bot's token is never copied into a browser cookie.
+    if (!req.user.viaBot && req.cookies?.ph_auth !== token && typeof res.cookie === 'function') {
       res.cookie('ph_auth', token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
@@ -129,6 +137,7 @@ const optionalAuth = async (req, res, next) => {
     if (!token || token.length < 10) return next();
 
     const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+    if (decoded.purpose && decoded.purpose !== 'bot') return next();
     if (!mongoose.Types.ObjectId.isValid(decoded.id)) return next();
 
     const user = await User.findById(decoded.id).select('role status sessionVersion').lean();
@@ -140,7 +149,9 @@ const optionalAuth = async (req, res, next) => {
     req.user = {
       id: decoded.id,
       email: decoded.email,
-      role: user.role
+      role: user.role,
+      mfa: decoded.mfa === true,
+      viaBot: decoded.purpose === 'bot'
     };
 
     User.updateOne(

@@ -46,15 +46,9 @@ const isAdmin = (req, res, next) => {
 
 router.use(auth, isAdmin);
 
-// Admin two-step verification gate. With ADMIN_REQUIRE_2FA=on, an admin who has not turned on
-// an authenticator app can sign in but cannot use any admin API until they do (set it up at /api/auth/mfa/*).
-router.use(async (req, res, next) => {
-  if (String(process.env.ADMIN_REQUIRE_2FA || '').toLowerCase() !== 'on') return next();
-  const u = await User.findById(req.user.id).select('mfaEnabled').lean();
-  if (u && u.mfaEnabled) return next();
-  try { require('../utils/alerts').securityAlert(req, 'Admin API blocked: this admin has no two-step verification', { email: req.user.email }, 'warning', 6 * 60 * 60 * 1000); } catch (_) {}
-  return res.status(403).json({ error: 'Turn on two-step verification (authenticator app) before using the admin panel.', code: 'ADMIN_2FA_REQUIRED' });
-});
+// Admin two-step verification gate (ADMIN_REQUIRE_2FA=on): the account needs an authenticator app
+// AND this session must have passed its code at sign-in. See middleware/adminMfa.js.
+router.use(require('../middleware/adminMfa'));
 
 // Role guard: each admin request needs the permission its role has (see utils/permissions.js).
 router.use((req, res, next) => {

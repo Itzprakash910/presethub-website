@@ -1,5 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { sendUserMail } = require('../utils/mailer');
 const mongoose = require('mongoose');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
@@ -47,6 +49,7 @@ router.get('/me', auth, async (req, res) => {
 
 router.put('/me', auth, async (req, res) => {
   const { name, username, bio, avatar, socialLinks, email } = req.body;
+  let emailChangedFrom = '';
   const user = await User.findById(req.user.id);
   if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -59,8 +62,13 @@ router.put('/me', auth, async (req, res) => {
   if (email && email !== user.email) {
     const normalizedEmail = String(email).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Invalid email' });
+    // Changing the sign-in e-mail needs the current password. A stolen session cookie alone must not be enough:
+    // the new address could otherwise receive a password reset and take over the whole account.
+    if (!user.password || !(await bcrypt.compare(String(req.body.currentPassword || ''), user.password)))
+      return res.status(401).json({ error: 'Enter your current password to change your e-mail.', code: 'PASSWORD_REQUIRED' });
     if (await User.exists({ email: normalizedEmail, _id: { $ne: user._id } }))
       return res.status(409).json({ error: 'Email taken' });
+    emailChangedFrom = user.email;
     user.email = normalizedEmail;
   }
   if (name) user.name = String(name).trim().slice(0, 50);
@@ -69,6 +77,12 @@ router.put('/me', auth, async (req, res) => {
   if (socialLinks) user.socialLinks = { ...(user.socialLinks?.toObject?.() || {}), ...cleanSocialLinks(socialLinks) };
 
   await user.save();
+  // Tell the old address, so the owner notices a change they did not make.
+  if (emailChangedFrom) {
+    sendUserMail(emailChangedFrom, 'PresetHub e-mail changed',
+      '<p>The e-mail address on your PresetHub account was changed. If this was not you, reset your password now and contact support.</p>')
+      .catch(() => {});
+  }
   const safe = user.toObject();
   delete safe.password;
   safe.id = safe._id.toString();

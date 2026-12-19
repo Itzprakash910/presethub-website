@@ -17,8 +17,10 @@ function strongPassword(value) {
   return p.length >= 10 && p.length <= 128 && /[A-Z]/.test(p) && /[a-z]/.test(p) && /\d/.test(p) && !isCommonPassword(p);
 }
 
-function signUserToken(user) {
-  return jwt.sign({ id: user._id.toString(), email: user.email, role: user.role, ver: Number(user.sessionVersion || 0) }, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
+function signUserToken(user, extra = {}) {
+  const claims = { id: user._id.toString(), email: user.email, role: user.role, ver: Number(user.sessionVersion || 0) };
+  if (extra.mfa === true) claims.mfa = true; // set only when the authenticator code was verified in this sign-in
+  return jwt.sign(claims, JWT_SECRET, { expiresIn: '7d', algorithm: 'HS256' });
 }
 const auth = require('../middleware/auth');
 const legal = require('../utils/legal');
@@ -214,7 +216,7 @@ async function verifyMfaCode(user, code) {
 }
 
 // Final step of every successful login (password-only, admin two-step, or e-mail code).
-async function finishLogin(req, res, user, email) {
+async function finishLogin(req, res, user, email, opts = {}) {
   clearFailedLogins(req, email); clearLoginFailures(email, req);
   if (user.role === 'admin') adminAlert({ type: 'security', severity: 'warning', title: 'Admin logged in', fingerprint: `admin-login-${req.ip}`, throttleMs: 30 * 60 * 1000, details: { ...requestInfo(req), email } });
 
@@ -222,7 +224,7 @@ async function finishLogin(req, res, user, email) {
   user.lastActive = new Date();
   await user.save();
 
-  const token = signUserToken(user);
+  const token = signUserToken(user, { mfa: opts.mfa === true });
   setAuthCookie(res, token);
   return res.json({
     success: true,
@@ -269,7 +271,7 @@ router.post('/login', validate(loginValidation), async (req, res) => {
       if (!r.ok && r.reason !== 'cooldown') return otpFail(res, r.reason);
       return res.json({ success: true, otpRequired: true, purpose: 'login', email, message: 'We emailed you a 6-character code (letters and numbers).' });
     }
-    return await finishLogin(req, res, user, email);
+    return await finishLogin(req, res, user, email, { mfa: adminHasMfa });
   } catch (e) {
     console.error('Login error:', e);
     res.status(500).json({ error: 'Login failed' });
@@ -494,9 +496,11 @@ router.post('/resend-verification', auth, resendVerifyLimiter, async (req, res) 
   res.json({ success: true });
 });
 router.post('/refresh-token', auth, async (req, res) => {
+  // The bot's short-lived token must not be turned into a normal 7-day sign-in.
+  if (req.user.viaBot) return res.status(403).json({ error: 'This token cannot renew a sign-in.' });
   const user = await User.findById(req.user.id).select('email role sessionVersion').lean();
   if (!user) return res.status(401).json({ error: 'User not found' });
-  const token = signUserToken(user);
+  const token = signUserToken(user, { mfa: req.user.mfa === true });
   setAuthCookie(res, token);
   res.json({ success: true });
 });

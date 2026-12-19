@@ -131,6 +131,7 @@ const MSG = {
   FORBIDDEN: '🔒 आपको इस काम की अनुमति नहीं है।',
   ADMIN_ONLY: '⛔ यह section सिर्फ admin के लिए है।',
   ROLE_FORBIDDEN: '⛔ आपके admin role को यह action करने की अनुमति नहीं है।',
+  ADMIN_WEB_ONLY: '🔐 यह admin काम Telegram से नहीं होता। Two-step verification के साथ web Admin Panel से करें।',
   NOT_FOUND: '😕 जो आप खोज रहे हैं वह नहीं मिला (हट गया हो सकता है)।',
   VALIDATION: '⚠️ दी गई जानकारी सही नहीं है।',
   CONFLICT: '⚠️ यह काम पहले ही हो चुका है या अभी possible नहीं है।',
@@ -182,6 +183,7 @@ function classifyError(err) {
     const apiCode = String(data.code || '');
     if (status === 401) return out('AUTH_EXPIRED', { status, detail: apiMsg });
     if (status === 403) {
+      if (/ADMIN_2FA/.test(apiCode)) return out('ADMIN_WEB_ONLY', { status, detail: apiMsg });
       if (/ROLE_FORBIDDEN|REFUND_NEEDS_SUPER/.test(apiCode)) return out('ROLE_FORBIDDEN', { status, detail: apiMsg });
       if (/blocked|deactivated/i.test(apiMsg)) return out('ACCOUNT_BLOCKED', { status, detail: apiMsg });
       return out('FORBIDDEN', { status, detail: apiMsg });
