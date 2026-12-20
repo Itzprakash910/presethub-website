@@ -1,0 +1,21 @@
+.cookie-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:10000;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 18px;background:var(--surface,#fff);color:var(--text,#1f1f1f);border:1px solid var(--border,#ddd);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.cookie-consent-copy{max-width:760px}.cookie-consent-copy strong{display:block;font-size:1rem;margin-bottom:4px}.cookie-consent-copy p{margin:0 0 5px;font-size:.88rem;line-height:1.5}.cookie-consent-copy a{font-size:.82rem}
+.cookie-consent-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.cookie-settings{position:fixed;right:14px;bottom:14px;z-index:9998;border:1px solid var(--border,#ddd);background:var(--surface,#fff);color:var(--text,#222);border-radius:999px;padding:7px 11px;font:600 12px/1.2 inherit;box-shadow:0 5px 18px rgba(0,0,0,.12);cursor:pointer}
+@media(max-width:680px){.cookie-consent{left:10px;right:10px;bottom:10px;display:block;padding:14px;border-radius:14px}.cookie-consent-actions{margin-top:12px;display:grid;grid-template-columns:1fr 1fr}.cookie-consent-actions .btn{width:100%;min-height:44px}.cookie-settings{bottom:8px;right:8px}}
+
+/* v3.25: banner buttons sit in a grid on phones (no clipped labels) */
+.cookie-consent-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
+.cookie-consent-actions .btn { white-space:normal; min-width:0; text-align:center; }
+@media (min-width: 681px) { .cookie-consent-actions { display:flex; width:auto; } }
+
+/* v3.25.1: granular choices */
+.cookie-choices{margin-top:10px;display:grid;gap:8px}
+.cookie-choices[hidden]{display:none}
+.cookie-choice{display:flex;gap:10px;align-items:flex-start;font-size:.85rem;line-height:1.4;cursor:pointer}
+.cookie-choice input{margin-top:3px;width:18px;height:18px;flex:none}
+.cookie-choice strong{display:inline;font-size:.9rem;margin:0}
+.cookie-choice small{display:block;opacity:.8}
+.cookie-consent{max-height:90vh;overflow:auto}
+.cookie-consent-actions .btn-secondary{background:transparent;border:1px solid var(--border,#bbb);color:inherit}
+@media (min-width:681px){.cookie-consent-actions{flex-wrap:wrap}}
