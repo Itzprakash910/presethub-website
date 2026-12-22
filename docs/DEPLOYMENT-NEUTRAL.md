@@ -21,6 +21,8 @@ Keep existing Cashfree, PhonePe and legacy Youpi routes. Configure only the gate
 ## Admin
 Do not rely on startup to grant admin privileges. Use the explicit `npm run create-admin` command with a dedicated admin email and a password of at least 12 characters. Existing non-admin accounts are never promoted automatically. Existing admin accounts without a role are denied admin permissions; after verifying the configured `ADMIN_EMAIL`, migrate one explicitly with `npm run create-admin -- --migrate-legacy-role`.
 
+Startup does not create or modify admin accounts. Remove any placeholder account before production with `npm run delete-placeholder-admins`. To remove a specific admin, use `npm run delete-admin -- admin@example.com`; never delete the last Super Admin.
+
 ## Release checklist
 1. Configure environment variables and MongoDB.
 2. Install dependencies and run `npm run preflight`, `npm test`, and `npm audit`.

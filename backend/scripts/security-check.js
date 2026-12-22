@@ -90,7 +90,7 @@ check('Missing or invalid admin roles do not default to Super Admin', /adminRole
 check('Admin CLI explicitly grants Super Admin to new bootstrap accounts', /role:\s*'admin',\s*adminRole:\s*'super'/.test(read('backend/create-admin.js')));
 const adminBootstrap = read('backend/server.js');
 check('Startup never promotes an existing account to admin', !/else if \(existing\.role !== 'admin'\)[\s\S]{0,220}existing\.role = 'admin'/.test(adminBootstrap));
-check('Automatic admin bootstrap requires a 12+ character password', /password\.length < 12/.test(adminBootstrap));
+check('Startup does not create or modify admin accounts', /Intentionally no startup account creation or privilege escalation/.test(adminBootstrap) && !/User\.(create|findOneAndUpdate|updateOne)\s*\(/.test(adminBootstrap));
 
 // 7. Service worker caches public API data only.
 const sw = read('frontend/sw.js');

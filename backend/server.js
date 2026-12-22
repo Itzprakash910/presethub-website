@@ -1,7 +1,6 @@
 require('dotenv').config();
 
 const express = require('express');
-const bcrypt = require('bcryptjs');
 const { SITE_FOOTER } = require('./seo/footer');
 require('express-async-errors');
 const cors = require('cors');
@@ -138,31 +137,15 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 async function ensureAdminUser() {
   const email = String(process.env.ADMIN_EMAIL || '').toLowerCase().trim();
   const { User } = require('./models');
-  // A leftover placeholder admin (e.g. your-admin-email@example.com from .env.example) is a known, guessable login: warn loudly.
+  // Placeholder accounts are reported, but never deleted or created automatically.
   try {
     const fake = await User.find({ role: 'admin', email: /@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i }).select('email').lean();
-    if (fake.length) require('./utils/alerts').adminAlert({ type: 'security', severity: 'critical', title: 'Placeholder ADMIN account exists - delete it now', fingerprint: 'fake-admin', throttleMs: 12 * 60 * 60 * 1000, details: { accounts: fake.map(f => f.email).join(', '), fix: 'Admin panel > Users > Delete that account, then set a real ADMIN_EMAIL' } });
+    if (fake.length) require('./utils/alerts').adminAlert({ type: 'security', severity: 'critical', title: 'Placeholder ADMIN account exists - delete it now', fingerprint: 'fake-admin', throttleMs: 12 * 60 * 60 * 1000, details: { accounts: fake.map(f => f.email).join(', '), fix: 'Run npm run delete-placeholder-admins, or remove the account deliberately in the admin panel.' } });
   } catch (_) {}
-  if (!email) return;
-  if (/@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i.test(email)) { console.warn('⚠️ ADMIN_EMAIL is a placeholder address; no admin was auto-created. Set your real e-mail.'); return; }
-  const existing = await User.findOne({ email });
-  // Never grant or change privileges on an existing account during application startup.
-  // Use the explicit `npm run create-admin` command for a deliberate admin bootstrap.
-  if (existing) {
-    if (existing.role !== 'admin') console.warn('⚠️ ADMIN_EMAIL belongs to a non-admin account; no role changes were made. Use the explicit create-admin command after verifying account ownership.');
-    return;
+  if (email && /@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i.test(email)) {
+    console.warn('⚠️ ADMIN_EMAIL is a placeholder address; no admin privileges or accounts are created from this value.');
   }
-  const password = String(process.env.ADMIN_PASSWORD || '');
-  if (password.length < 12) {
-    console.warn('⚠️ Admin account was not auto-created: set a strong ADMIN_PASSWORD (12+ characters) or run the explicit create-admin command.');
-    return;
-  }
-  const usernameBase = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 24) || 'admin';
-  let username = usernameBase;
-  let n = 1;
-  while (await User.exists({ username })) username = `${usernameBase}${n++}`;
-  await User.create({ email, password: await bcrypt.hash(password, 12), name: 'PresetHub Admin', username, role: 'admin', adminRole: 'super', status: 'active', verified: true });
-  console.log('✅ Admin account initialized.');
+  // Intentionally no startup account creation or privilege escalation.
 }
 
 async function autoPublishPendingPresets() {

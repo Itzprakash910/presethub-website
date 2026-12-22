@@ -1857,10 +1857,17 @@ router.delete('/users/:id', async (req, res) => {
       });
     }
 
-    if (user.role === 'admin') {
-      return res.status(400).json({
-        error: 'Cannot delete admin'
-      });
+    if (String(req.params.id) === String(req.user.id)) {
+      return res.status(400).json({ error: 'You cannot delete your own admin account.' });
+    }
+    if (user.role === 'admin' && req.user.adminRole !== 'super') {
+      return res.status(403).json({ error: 'Only a Super Admin can delete an admin.' });
+    }
+    if (user.role === 'admin' && user.adminRole === 'super') {
+      const superCount = await User.countDocuments({ role: 'admin', adminRole: 'super' });
+      if (superCount <= 1) {
+        return res.status(400).json({ error: 'Cannot delete the last Super Admin.' });
+      }
     }
 
 

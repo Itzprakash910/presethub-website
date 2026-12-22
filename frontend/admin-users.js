@@ -67,8 +67,8 @@
         <button class="btn btn-sm btn-outline" data-user-notify="${esc(x.id)}" type="button">Send notification</button>
         <button class="btn btn-sm btn-outline" data-user-reset="${esc(x.id)}" type="button">Reset password</button>
         <button class="btn btn-sm btn-outline" data-user-logout="${esc(x.id)}" type="button">Sign out everywhere</button>
-        ${!isAdmin ? `<button class="btn btn-sm ${blocked ? 'btn-outline' : 'btn-danger'}" data-user-status="${esc(x.id)}" data-next-status="${blocked ? 'active' : 'blocked'}" type="button">${blocked ? 'Activate account' : 'Block account'}</button>
-        <button class="btn btn-sm btn-danger" data-user-delete="${esc(x.id)}" type="button">Delete user</button>` : '<small class="muted">Admins cannot be blocked or deleted here. Remove their admin role first.</small>'}
+        ${!isAdmin ? `<button class="btn btn-sm ${blocked ? 'btn-outline' : 'btn-danger'}" data-user-status="${esc(x.id)}" data-next-status="${blocked ? 'active' : 'blocked'}" type="button">${blocked ? 'Activate account' : 'Block account'}</button>` : ''}
+        <button class="btn btn-sm btn-danger" data-user-delete="${esc(x.id)}" type="button">${isAdmin ? 'Delete admin' : 'Delete user'}</button>
       </div></div></div>`;
     document.body.appendChild(modal);
     document.addEventListener('keydown', onKey);

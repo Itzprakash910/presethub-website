@@ -5,11 +5,30 @@ const { User } = require('./models');
 
 (async () => {
   try {
+    const deleteEmail = String(process.argv.find((arg, i) => arg === '--delete-admin' && process.argv[i + 1]) ? process.argv[process.argv.findIndex(arg => arg === '--delete-admin') + 1] : '').toLowerCase().trim();
+    const deletePlaceholders = process.argv.includes('--delete-placeholder-admins');
     const migrateLegacyRole = process.argv.includes('--migrate-legacy-role');
     const email = String(process.env.ADMIN_EMAIL || '').toLowerCase().trim();
     const password = String(process.env.ADMIN_PASSWORD || '');
-    if (!email) throw new Error('Set ADMIN_EMAIL');
     await connectDB();
+    if (deletePlaceholders) {
+      const result = await User.deleteMany({ role: 'admin', email: /@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i });
+      console.log(`Placeholder admin accounts deleted: ${result.deletedCount}`);
+      process.exit(0);
+    }
+    if (deleteEmail) {
+      const user = await User.findOne({ email: deleteEmail });
+      if (!user) throw new Error(`Admin account not found: ${deleteEmail}`);
+      if (user.role !== 'admin') throw new Error(`Account is not an admin: ${deleteEmail}`);
+      if (user.adminRole === 'super') {
+        const superCount = await User.countDocuments({ role: 'admin', adminRole: 'super' });
+        if (superCount <= 1) throw new Error('Cannot delete the last Super Admin.');
+      }
+      await User.deleteOne({ _id: user._id });
+      console.log(`Admin deleted: ${deleteEmail}`);
+      process.exit(0);
+    }
+    if (!email) throw new Error('Set ADMIN_EMAIL');
     let user = await User.findOne({ email });
     const usernameBase = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 24) || 'admin';
     if (user && user.role !== 'admin') throw new Error('The configured email already belongs to a non-admin account. Refusing automatic privilege escalation; verify ownership and use a separate admin email.');

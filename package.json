@@ -12,6 +12,8 @@
     "start": "node backend/server.js",
     "dev": "npm --prefix backend run dev",
     "create-admin": "npm --prefix backend run create-admin",
+    "delete-admin": "npm --prefix backend run create-admin -- --delete-admin",
+    "delete-placeholder-admins": "npm --prefix backend run create-admin -- --delete-placeholder-admins",
     "test": "npm --prefix backend test",
     "security:check": "npm --prefix backend run security:check",
     "preflight": "node scripts/preflight.js"
