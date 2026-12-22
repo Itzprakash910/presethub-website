@@ -53,7 +53,7 @@ ${SITE_FOOTER}<script src="/texts.js?v=3.26.2" defer></script><script src="/feat
   const tagChips = tags => tags.map(t => `<a class="text-chip" href="/tags/${encodeURIComponent(t)}/">#${esc(t)}</a>`).join('');
 
   // ---------- /presets/ and /presets/category/:cat/ ----------
-  async function presetList(req, res, next, category) {
+  async function presetList(req, res, next, category, mode = '') {
     try {
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const sortKey = ['popular', 'new', 'free', 'price-low', 'price-high'].includes(req.query.sort) ? req.query.sort : 'popular';
@@ -61,19 +61,42 @@ ${SITE_FOOTER}<script src="/texts.js?v=3.26.2" defer></script><script src="/feat
       if (category) filter.category = new RegExp(`^${escRe(category)}$`, 'i');
       if (sortKey === 'free') filter.price = { $lte: 0 };
       const sort = { popular: { downloads: -1, views: -1 }, new: { createdAt: -1 }, free: { downloads: -1 }, 'price-low': { price: 1 }, 'price-high': { price: -1 } }[sortKey];
+      const itemQuery = mode === 'featured'
+        ? Preset.aggregate([
+          { $match: filter },
+          { $lookup: { from: 'comments', localField: '_id', foreignField: 'presetId', as: 'commentDocs' } },
+          { $addFields: { featuredScore: { $add: [
+            { $multiply: [{ $ifNull: ['$avgRating', 0] }, 20] },
+            { $multiply: [{ $ln: { $add: [{ $ifNull: ['$views', 0] }, 1] } }, 4] },
+            { $multiply: [{ $ln: { $add: [{ $size: { $ifNull: ['$likes', []] } }, 1] } }, 8] },
+            { $multiply: [{ $ln: { $add: [{ $ifNull: ['$shares', 0] }, 1] } }, 6] },
+            { $multiply: [{ $ln: { $add: [{ $size: '$commentDocs' }, 1] } }, 5] },
+            { $multiply: [{ $ln: { $add: [{ $ifNull: ['$downloads', 0] }, 1] } }, 2] }
+          ] } } },
+          { $sort: { featuredScore: -1, updatedAt: -1 } },
+          { $skip: (page - 1) * PAGE },
+          { $limit: PAGE },
+          { $project: { name: 1, category: 1, author: 1, price: 1, downloads: 1, previewImage: 1 } }
+        ])
+        : Preset.find(filter).sort(mode === 'latest' ? { createdAt: -1 } : sort).skip((page - 1) * PAGE).limit(PAGE).select('name category author price downloads previewImage').lean();
       const [items, total, cats] = await Promise.all([
-        Preset.find(filter).sort(sort).skip((page - 1) * PAGE).limit(PAGE).select('name category author price downloads previewImage').lean(),
+        itemQuery,
         Preset.countDocuments(filter),
         Preset.aggregate([{ $match: { status: 'approved' } }, { $group: { _id: '$category', n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 30 }])
       ]);
       const pages = Math.max(1, Math.ceil(total / PAGE));
-      const basePath = category ? `/presets/category/${encodeURIComponent(category)}/` : '/presets/';
-      const label = category || 'Lightroom';
-      const h1 = category ? `${category} Lightroom Presets` : 'Free & Premium Lightroom Presets';
+      const basePath = category ? `/presets/category/${encodeURIComponent(category)}/`
+        : mode === 'featured' ? '/presets/featured/' : mode === 'latest' ? '/presets/latest/' : '/presets/';
+      const label = category || (mode === 'featured' ? 'Featured' : mode === 'latest' ? 'Latest' : 'Lightroom');
+      const h1 = category ? `${category} Lightroom Presets`
+        : mode === 'featured' ? 'Featured Lightroom Presets'
+          : mode === 'latest' ? 'Latest Lightroom Presets' : 'Free & Premium Lightroom Presets';
       const intro = category
         ? `Download ${total} ${category} Lightroom presets (XMP & DNG) made by PresetHub creators. Free and premium options, preview before you buy.`
-        : 'Browse free and premium Lightroom presets for mobile and desktop — portrait, travel, moody, film, black & white and more. XMP & DNG downloads with previews.';
-      const title = `${label} Lightroom Presets – Free Download | PresetHub${page > 1 ? ` – Page ${page}` : ''}`;
+        : mode === 'featured' ? 'Explore popular Lightroom presets ranked by creator ratings, views, likes, comments, shares, and downloads.'
+          : mode === 'latest' ? 'Discover the newest Lightroom presets published by PresetHub creators, with previews and free or premium downloads.'
+            : 'Browse free and premium Lightroom presets for mobile and desktop — portrait, travel, moody, film, black & white and more. XMP & DNG downloads with previews.';
+      const title = `${label} Lightroom Presets – ${mode === 'latest' ? 'New Releases' : mode === 'featured' ? 'Popular Picks' : 'Free Download'} | PresetHub${page > 1 ? ` – Page ${page}` : ''}`;
       const description = clip(intro, 158);
       const canonical = SITE_URL + basePath + (page > 1 ? `?page=${page}` : '');
       const body = `<h1>${esc(h1)}</h1><p class="lead">${esc(intro)}</p>
@@ -95,6 +118,8 @@ ${pager(basePath, page, pages)}
   }
   app.get('/presets/', (req, res, next) => presetList(req, res, next, ''));
   app.get('/presets', (req, res) => res.redirect(301, '/presets/'));
+  app.get('/presets/featured/', (req, res, next) => presetList(req, res, next, '', 'featured'));
+  app.get('/presets/latest/', (req, res, next) => presetList(req, res, next, '', 'latest'));
   app.get('/presets/category/:cat/', (req, res, next) => presetList(req, res, next, String(req.params.cat || '').slice(0, 50)));
 
   // ---------- /tags/ index ----------

@@ -695,7 +695,7 @@
               <span><i class="fas fa-share-nodes"></i>${p.shares || 0}</span>
             </div>
             <div class="actions">
-              <button class="btn btn-primary" data-action="download" data-id="${esc(p.id)}"><i class="fas fa-download"></i> Download</button>
+              <button class="btn btn-primary" data-action="download" data-id="${esc(p.id)}"><i class="fas fa-download"></i> ${Number(p.price || 0) > 0 ? 'Purchase / Download' : 'Free Download'}</button>
               <button class="btn btn-outline" data-action="wishlist" data-id="${esc(p.id)}"><i class="far fa-heart"></i> Wishlist</button>
               <button class="btn btn-outline" data-action="share" data-id="${esc(p.id)}"><i class="fas fa-share-nodes"></i> Share</button>
               <a class="btn btn-outline" href="${presetUrl(p)}">SEO Page</a>
@@ -2113,6 +2113,15 @@
     const f = e.target;
     if (!f || !['authForm', 'otpForm', 'forgotForm', 'resetOtpForm', 'resetForm', 'changePasswordForm', 'deleteAccountForm'].includes(f.id)) return;
     e.preventDefault();
+    if (f.dataset.submitting === 'true') return;
+    f.dataset.submitting = 'true';
+    f.setAttribute('aria-busy', 'true');
+    const submitButton = f.querySelector('button[type="submit"],button:not([type])');
+    const originalButtonHtml = submitButton?.innerHTML;
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Please wait…';
+    }
     const d = Object.fromEntries(new FormData(f).entries());
     try {
       if (f.id === 'authForm') { await submitAuth(f); return; }
@@ -2141,6 +2150,14 @@
         state.user = null; closeModal(); toast('Your account has been deleted.'); updateAuthUI(); announceAuthChange(); return;
       }
     } catch (err) { resetCaptcha(f); toast(err.message, 'error'); }
+    finally {
+      f.dataset.submitting = 'false';
+      f.removeAttribute('aria-busy');
+      if (submitButton && f.isConnected) {
+        submitButton.disabled = false;
+        submitButton.innerHTML = originalButtonHtml;
+      }
+    }
   });
 
   // Ad card clicks: only http(s) links open, in a new tab with noopener.

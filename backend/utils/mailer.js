@@ -18,6 +18,7 @@ function getTransporter() {
   transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com', port: 465, secure: true,
     auth: { user: String(process.env.GMAIL_USER).trim(), pass: String(process.env.GMAIL_APP_PASSWORD).replace(/\s+/g, '') },
+    pool: true, maxConnections: 2, maxMessages: 50, rateLimit: 5,
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000
   });
   return transporter;

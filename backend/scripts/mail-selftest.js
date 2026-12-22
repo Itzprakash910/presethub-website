@@ -22,6 +22,7 @@ const clear = () => ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'RESEND_API_KEY', 'MAIL
   const r = await m.sendUserMail('user@x.com', 'Your PresetHub login code\r\nBcc: evil@x.com', '<p>Code</p><p>K7P4ZB</p>');
   ok(r === true && sentMail.length === 1, 'Gmail send succeeds');
   ok(fake.opts.host === 'smtp.gmail.com' && fake.opts.secure === true && fake.opts.auth.user === 'shop@gmail.com', 'uses smtp.gmail.com over TLS');
+  ok(fake.opts.pool === true && fake.opts.maxConnections === 2, 'reuses pooled SMTP connections for faster repeat OTP delivery');
   ok(fake.opts.auth.pass === 'abcdefghijklmnop', 'spaces in the app password are removed');
   ok(!/[\r\n]/.test(sentMail[0].subject), 'newlines in the subject cannot inject headers');
   ok(/K7P4ZB/.test(sentMail[0].text) && sentMail[0].from.includes('shop@gmail.com'), 'plain-text copy included, From is the Gmail account');
