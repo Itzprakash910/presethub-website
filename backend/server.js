@@ -272,6 +272,11 @@ app.use((req, res, next) => {
   }
   next();
 });
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain; charset=utf-8')
+    .set('Cache-Control', 'public, max-age=3600')
+    .send(ROBOTS_TXT);
+});
 
 const allowedOrigins = new Set(
   [process.env.CLIENT_URL, SITE_URL, 'https://www.presethub.site']
@@ -951,7 +956,15 @@ app.get('*', (req, res) => {
 app.use(errorHandler);
 
 // ============ STARTUP ============
-(async () => {
+httpServer = app.listen(PORT, '0.0.0.0', () => {
+  // Serve static pages, health checks, and robots.txt without waiting for MongoDB.
+  httpServer.keepAliveTimeout = 65 * 1000;
+  httpServer.headersTimeout = 66 * 1000;
+  httpServer.requestTimeout = 5 * 60 * 1000;
+  console.log(`🚀 PresetHub listening on port ${PORT}; database initialization continues in the background.`);
+});
+
+async function initializeBackend() {
   try {
     await connectDB();
     await ensureAdminUser();
@@ -998,32 +1011,22 @@ setInterval(postDailyToChannel, 60 * 60 * 1000).unref?.();
 setInterval(() => { require('./routes/cashfree').sweepStaleOrders().catch(e => console.warn('Order sweep failed:', e.message)); }, 15 * 60 * 1000).unref?.();
 setInterval(() => { require('./routes/phonepe').sweepStaleOrders().catch(e => console.warn('PhonePe order sweep failed:', e.message)); }, 15 * 60 * 1000).unref?.();
 
-httpServer = app.listen(PORT, '0.0.0.0', async () => {
-  // Slow-client (slowloris) protection. keep-alive must outlive the load balancer's idle timeout (60 s) to avoid sporadic 502s.
-  httpServer.keepAliveTimeout = 65 * 1000;
-  httpServer.headersTimeout = 66 * 1000;
-  httpServer.requestTimeout = 5 * 60 * 1000; // large preset uploads on slow phones still fit
-
-      console.log('');
-      console.log('═══════════════════════════════════════');
-      console.log(`🚀 PresetHub listening on port ${PORT}`);
-      console.log(`🌐 Site: ${SITE_URL}`);
-      console.log('🗄️  Storage: MongoDB GridFS (presethub_media)');
-      { const missing = require('./utils/legal').missingLegalFields(); if (missing.length) console.warn(`⚠️ Legal details missing (${missing.join(', ')}): the Privacy and Refund pages will show a generic contact instead of your business details.`); }
-      console.log(`🤖 Telegram bot: ${process.env.BOT_TOKEN ? 'configured' : 'not configured'}`);
-      if (process.env.BOT_TOKEN) {
-        // The bot restarts itself with a growing delay if Telegram or the database is unavailable (see bot.js scheduleRestart).
-        startBot().catch(err => console.error('Telegram bot startup failed:', err.message));
-      }
-      console.log(`🍃 Database: ${process.env.MONGODB_URI ? 'MongoDB' : 'not configured'}`);
-      console.log('═══════════════════════════════════════');
-      console.log('');
-    });
+    console.log(`🌐 Site: ${SITE_URL}`);
+    console.log('🗄️  Storage: MongoDB GridFS (presethub_media)');
+    { const missing = require('./utils/legal').missingLegalFields(); if (missing.length) console.warn(`⚠️ Legal details missing (${missing.join(', ')}): the Privacy and Refund pages will show a generic contact instead of your business details.`); }
+    console.log(`🤖 Telegram bot: ${process.env.BOT_TOKEN ? 'configured' : 'not configured'}`);
+    if (process.env.BOT_TOKEN) {
+      startBot().catch(err => console.error('Telegram bot startup failed:', err.message));
+    }
+    console.log('═══════════════════════════════════════');
+    console.log(`🍃 Database: ${process.env.MONGODB_URI ? 'MongoDB' : 'not configured'}`);
   } catch (err) {
-    console.error('❌ Startup failed:', err);
-    process.exit(1);
+    console.error('❌ Backend initialization failed; retrying while the site remains available:', err);
+    const retry = setTimeout(initializeBackend, 10000);
+    retry.unref?.();
   }
-})();
+}
+initializeBackend();
 
 // ============ GRACEFUL SHUTDOWN ============
 // Stop taking new connections, let running requests finish (max 10 s), then close the bot and the database.
