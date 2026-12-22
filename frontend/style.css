@@ -1672,3 +1672,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .seo-page { min-height: 60vh; padding-bottom: 0; }
 .seo-page .shayari-page { padding-bottom: 0; }
 .seo-page + footer.site-footer { margin-top: 48px; }
+
+/* ---- v3.26.3: sponsored cards in Featured / सभी Presets / Shayari. They reuse each section's own card classes,
+   so width, height, radius, margin and padding match the real cards. Pro members see no ads. ---- */
+body.is-pro .ad-card { display: none !important; }
