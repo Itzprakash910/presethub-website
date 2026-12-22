@@ -1,11 +1,11 @@
-const STATIC_CACHE = 'presethub-static-v22';
+const STATIC_CACHE = 'presethub-static-v23';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v8';
 const CORE = [
-  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.2', '/app.js?v=3.26.2', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.2', '/shayari/',
+  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.5', '/app.js?v=3.26.6', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.2', '/shayari/',
   '/privacy.html', '/terms.html', '/about.html', '/blog.html',
   '/creator-program.html', '/faq.html', '/contact.html',
-  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.2', '/download-app.js?v=3.26.2'
+  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.2'
 ];
 
 self.addEventListener('install', e => e.waitUntil(
@@ -48,6 +48,11 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (u.pathname.startsWith('/admin')) return;
+
+  if (u.origin === self.location.origin && u.pathname === '/ads-config.js') {
+    e.respondWith(fetch(e.request).catch(() => Response.error()));
+    return;
+  }
 
   // Only PUBLIC API responses are cached (allowlist). Private data (creator earnings, payout details, notifications,
   // feed, paid preset files) must never be stored on the device, where another user of the same browser could read it offline.

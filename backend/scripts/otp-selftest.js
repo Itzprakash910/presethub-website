@@ -7,6 +7,7 @@ const Module = require('module');
 
 const rows = [];
 const sent = [];
+let mailAvailable = true;
 const q = r => ({ select: () => Promise.resolve(r), then: (a, b) => Promise.resolve(r).then(a, b) });
 const match = (d, f) => Object.entries(f).every(([k, v]) => {
   if (v && typeof v === 'object' && !(v instanceof Date)) {
@@ -27,7 +28,7 @@ const OtpChallenge = {
 };
 const stubs = {
   [path.resolve(__dirname, '../models/index.js')]: { OtpChallenge },
-  [path.resolve(__dirname, '../utils/mailer.js')]: { canSendMail: () => true, sendUserMail: async (to, subj, html) => { sent.push({ to, subj, html }); return true; } }
+  [path.resolve(__dirname, '../utils/mailer.js')]: { canSendMail: () => mailAvailable, sendUserMail: async (to, subj, html) => { sent.push({ to, subj, html }); return true; } }
 };
 const origLoad = Module._load;
 Module._load = function (request, parent, ...r) {
@@ -55,6 +56,20 @@ const lastCode = () => (sent[sent.length - 1].html.match(/>([A-Z2-9]{6})</) || [
   ok(r.ok && r.payload.passwordHash === 'H', 'right code works (e-mail case-insensitive) and returns the signup payload');
   r = await otp.verify('a@b.com', 'signup', 'ABC234');
   ok(!r.ok && r.reason === 'expired', 'code is single use');
+
+  const sentBeforeReset = sent.length;
+  r = await otp.issue('reset@example.com', 'password-reset', { name: 'Rae' });
+  const resetCode = lastCode();
+  ok(r.ok && sent.length === sentBeforeReset + 1, 'password-reset purpose issues and sends a code');
+  ok(sent[sent.length - 1].subj.includes('password reset') && sent[sent.length - 1].html.includes('reset your PresetHub password'), 'password-reset email has recovery-specific content');
+  r = await otp.verify('reset@example.com', 'password-reset', resetCode);
+  ok(r.ok && !r.payload, 'password-reset code verifies without storing a password payload');
+  ok(!(await otp.verify('reset@example.com', 'password-reset', resetCode)).ok, 'password-reset code is single use');
+
+  mailAvailable = false;
+  process.env.EMAIL_OTP = 'on';
+  ok(otp.enabled(), 'EMAIL_OTP=on keeps OTP mandatory when mail configuration is unavailable');
+  mailAvailable = true;
 
   await otp.issue('c@d.com', 'login', { name: 'Cy' });
   const good = lastCode(); const bad = good === 'ZZZZZZ' ? 'ZZZZZY' : 'ZZZZZZ';

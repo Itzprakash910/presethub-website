@@ -443,7 +443,7 @@ const ConsentLog = mongoose.model('ConsentLog', ConsentLogSchema);
 // Only an HMAC of the code is stored. The document auto-expires (TTL index) and is deleted on first successful use.
 const OtpChallengeSchema = new Schema({
   email: { type: String, required: true, lowercase: true, trim: true },
-  purpose: { type: String, enum: ['signup', 'login'], required: true },
+  purpose: { type: String, enum: ['signup', 'login', 'password-reset'], required: true },
   codeHash: { type: String, required: true },
   payload: { type: Schema.Types.Mixed, default: null, select: false }, // signup: { passwordHash, name, username, refCode, consent }
   attempts: { type: Number, default: 0 },

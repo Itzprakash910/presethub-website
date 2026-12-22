@@ -663,19 +663,20 @@
       const image = `<div class="preview-frame">${imgTag(p.previewImage, `${p.name} preset preview`, 'preset-detail-image')}<div class="preview-badge"><i class="fas fa-image"></i> Preview</div></div>`;
       
       // नया AdSense कोड मोडल के अंदर (डाउनलोड बटन के नीचे)
-      const adCode = `
+      const adsense = window.PresetHubAdsConfig || {};
+      const adCode = adsense.client && adsense.presetDetailSlot ? `
         <div class="modal-ad-container" style="margin: 15px 0; text-align: center; min-height: 100px;">
           <ins class="adsbygoogle"
                style="display:block"
                data-ad-format="fluid"
                data-ad-layout-key="-gw-3+1f-3d+2z"
-               data-ad-client="ca-pub-3554311294133493"
-               data-ad-slot="2217571977"></ins>
+               data-ad-client="${esc(adsense.client)}"
+               data-ad-slot="${esc(adsense.presetDetailSlot)}"></ins>
           <script>
                (adsbygoogle = window.adsbygoogle || []).push({});
           </script>
         </div>
-      `;
+      ` : '';
 
       openModal(`
         <div class="modal-grid">
@@ -917,8 +918,14 @@
   // The YOUPI return query is only a navigation hint. The order is unlocked only after
   // the authenticated backend reports a verified paid state from a signed webhook/status lookup.
   async function onProActivated() {
-    try { const r = await api('/auth/me'); state.user = r.user; updateAuthUI(); } catch (_) { state.user = null; }
-    toast('👑 Welcome to PresetHub Pro! Ads are now removed.', 'success', 6000);
+    try {
+      const r = await api('/auth/me');
+      state.user = r.user;
+      updateAuthUI();
+      toast('👑 Welcome to PresetHub Pro! Ads are now removed.', 'success', 6000);
+    } catch {
+      toast('Payment verified. Reload the page to refresh your Pro status.', 'info', 7000);
+    }
   }
   async function handleYoupiPaymentReturn(orderId) {
     const cleanUrl = new URL(location.href);
@@ -1257,7 +1264,19 @@
   }
 
   function openForgotPassword(){
-    openModal(`<div class="auth-box"><span class="eyebrow">ACCOUNT RECOVERY</span><h2>Reset password</h2><p class="muted">Enter your account email. If it exists, PresetHub will send a reset link.</p><form id="forgotForm"><div class="form-group"><label>Email</label><input type="email" name="email" autocomplete="email" required></div><input type="hidden" name="captchaToken" value=""><div data-captcha></div><input type="text" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><button class="btn btn-primary" type="submit"><i class="fas fa-envelope"></i> Send reset link</button></form></div>`);
+    openModal(`<div class="auth-box"><span class="eyebrow">ACCOUNT RECOVERY</span><h2>Reset password</h2><p class="muted">Enter your account email. If it exists, PresetHub will send a reset code.</p><form id="forgotForm"><div class="form-group"><label>Email</label><input type="email" name="email" autocomplete="email" required></div><input type="hidden" name="captchaToken" value=""><div data-captcha></div><input type="text" name="company_website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><button class="btn btn-primary" type="submit"><i class="fas fa-envelope"></i> Send reset code</button></form></div>`);
+  }
+  function openResetOtpStep(email) {
+    openModal(`<div class="auth-box"><span class="eyebrow">ACCOUNT RECOVERY</span><h2>Create new password</h2>
+      <p class="muted">If the account exists, a 6-character reset code was sent to <b>${esc(email)}</b>. It expires in 10 minutes.</p>
+      <form id="resetOtpForm" data-email="${esc(email)}">
+        <div class="form-group"><label>6-character code from your email</label><input name="otp" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" spellcheck="false" pattern="[A-Za-z0-9]{6}" maxlength="6" placeholder="K7P4ZB" style="text-transform:uppercase;letter-spacing:6px;font-weight:700;text-align:center" required></div>
+        ${passwordField('password', 'New password', 'new-password', 'minlength="10" required')}
+        <button class="btn btn-primary" type="submit"><i class="fas fa-key"></i> Reset password</button>
+      </form>
+      <button class="text-button" data-action="otp-resend" data-purpose="password-reset" data-email="${esc(email)}">Resend code</button>
+    </div>`);
+    setTimeout(() => { const i = document.querySelector('#resetOtpForm [name="otp"]'); if (i) i.focus(); }, 50);
   }
   function openResetPassword(token){
     openModal(`<div class="auth-box"><span class="eyebrow">ACCOUNT RECOVERY</span><h2>Create new password</h2><form id="resetForm" data-token="${esc(token)}">${passwordField('password', 'New password', 'new-password', 'minlength="10" required')}<button class="btn btn-primary" type="submit"><i class="fas fa-key"></i> Reset password</button></form></div>`);
@@ -1287,7 +1306,7 @@
   async function resendOtp(el) {
     try {
       await api('/auth/otp/resend', { method: 'POST', body: JSON.stringify({ email: el.dataset.email, purpose: el.dataset.purpose }) });
-      toast('A new code was sent to your email.');
+      toast(el.dataset.purpose === 'password-reset' ? 'If that email exists, a reset code was sent.' : 'A new code was sent to your email.');
     } catch (e) { toast(e.message, 'error'); }
   }
   async function submitAuth(form) {
@@ -2092,7 +2111,7 @@
   // Password-based account forms (login, signup, reset, change password, delete account).
   document.addEventListener('submit', async (e) => {
     const f = e.target;
-    if (!f || !['authForm', 'otpForm', 'forgotForm', 'resetForm', 'changePasswordForm', 'deleteAccountForm'].includes(f.id)) return;
+    if (!f || !['authForm', 'otpForm', 'forgotForm', 'resetOtpForm', 'resetForm', 'changePasswordForm', 'deleteAccountForm'].includes(f.id)) return;
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f).entries());
     try {
@@ -2105,7 +2124,15 @@
         toast(f.dataset.purpose === 'login' ? 'Logged in' : 'Account created');
         await loadPresets(); return;
       }
-      if (f.id === 'forgotForm') { await api('/auth/request-reset', { method: 'POST', body: JSON.stringify({ email: d.email, captchaToken: d.captchaToken || '', company_website: d.company_website || '' }) }); toast('If this email exists, a reset link was sent.'); closeModal(); return; }
+      if (f.id === 'forgotForm') {
+        const r = await api('/auth/request-reset', { method: 'POST', body: JSON.stringify({ email: d.email, captchaToken: d.captchaToken || '', company_website: d.company_website || '' }) });
+        if (r.resetMethod === 'otp') { openResetOtpStep(d.email); return; }
+        toast('If this email exists, a password reset link was sent.'); closeModal(); return;
+      }
+      if (f.id === 'resetOtpForm') {
+        await api('/auth/reset-password/otp', { method: 'POST', body: JSON.stringify({ email: f.dataset.email, otp: String(d.otp || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), password: d.password }) });
+        toast('Password updated. Please log in.'); closeModal(); openAuth('login'); return;
+      }
       if (f.id === 'resetForm') { await api('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token: d.token, password: d.password }) }); toast('Password updated. Please log in.'); closeModal(); openAuth('login'); return; }
       if (f.id === 'changePasswordForm') { await api('/auth/change-password', { method: 'PUT', body: JSON.stringify({ currentPassword: d.currentPassword, newPassword: d.newPassword }) }); toast('Password changed.'); closeModal(); return; }
       if (f.id === 'deleteAccountForm') {

@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const rateLimit = require('../utils/rateLimit');
-const { User, Preset, Download, Share, ShortLink, ShareClick, Comment, Message, Order, TextPost, Collection, SupportRequest, Report } = require('../models');
+const { User, Preset, Download, Share, ShortLink, ShareClick, Comment, Message, Order, TextPost, Collection, SupportRequest, Report, OtpChallenge } = require('../models');
 const { deleteFromMongo } = require('../config/mongoStorage');
 const { adminAlert, recordFailedLogin, clearFailedLogins, requestInfo } = require('../utils/alerts');
 const { isProUser } = require('../utils/plans');
@@ -184,14 +184,22 @@ router.post('/signup/verify', validate([otpEmailRule, otpCodeRule]), async (req,
 });
 
 // New code for a signup/login that is already waiting (never creates a challenge for an arbitrary address).
-router.post('/otp/resend', validate([otpEmailRule, vbody('purpose').isIn(['signup', 'login']).withMessage('Invalid request')]), async (req, res) => {
+router.post('/otp/resend', validate([otpEmailRule, vbody('purpose').isIn(['signup', 'login', 'password-reset']).withMessage('Invalid request')]), async (req, res) => {
   try {
     if (!emailOtp.enabled()) return res.status(400).json({ error: 'Email codes are not enabled.' });
     const email = req.body.email.toLowerCase().trim();
     const r = await emailOtp.issue(email, req.body.purpose, { resendOnly: true });
+    if (req.body.purpose === 'password-reset') {
+      if (!r.ok && r.reason !== 'cooldown' && r.reason !== 'no_challenge') console.error('Password reset OTP resend failed:', r.reason);
+      return res.json({ success: true, message: 'If that email exists, a password reset code has been sent.' });
+    }
     if (!r.ok) return otpFail(res, r.reason, r.waitSeconds ? { waitSeconds: r.waitSeconds } : {});
     res.json({ success: true, message: 'A new code was sent.' });
-  } catch (e) { console.error('OTP resend error:', e); res.status(500).json({ error: 'Could not send the code' }); }
+  } catch (e) {
+    console.error('OTP resend error:', e);
+    if (req.body.purpose === 'password-reset') return res.json({ success: true, message: 'If that email exists, a password reset code has been sent.' });
+    return res.status(500).json({ error: 'Could not send the code' });
+  }
 });
 
 const DUMMY_HASH = bcrypt.hashSync('presethub-dummy-password', 12);
@@ -263,8 +271,8 @@ router.post('/login', validate(loginValidation), async (req, res) => {
         return res.status(401).json({ error: 'Invalid two-step code.', code: 'MFA_INVALID' });
       }
     }
-    // Password was right: a 6-digit code goes to the account's e-mail. Admins with an authenticator app already have a second factor.
-    if (emailOtp.enabled() && !adminHasMfa) {
+    // Password and any admin authenticator check passed: finish sign-in with a code sent to the account's e-mail.
+    if (emailOtp.enabled()) {
       const r = await emailOtp.issue(email, 'login', { name: user.name });
       if (!r.ok && r.reason !== 'cooldown') return otpFail(res, r.reason);
       return res.json({ success: true, otpRequired: true, purpose: 'login', email, message: 'We emailed you a 6-character code (letters and numbers).' });
@@ -387,14 +395,25 @@ router.put('/change-password', auth, validate(changePasswordValidation), async (
 
 
 
-router.post('/request-reset', resetLimiter, honeypot({ success: true, message: 'If that email exists, a password reset link has been sent.' }), require('../utils/captcha').requireCaptcha, async (req, res) => {
+router.post('/request-reset', resetLimiter, honeypot({ success: true, message: 'If that email exists, a password reset code has been sent.' }), require('../utils/captcha').requireCaptcha, validate([otpEmailRule]), async (req, res) => {
   try {
     const email = String(req.body.email || '').toLowerCase().trim();
     // Always return the same public response to avoid account enumeration.
-    const generic = { success: true, message: 'If that email exists, a password reset link has been sent.' };
-    if (!email) return res.json(generic);
+    const generic = {
+      success: true,
+      message: 'If that email exists, a password reset code has been sent.',
+      resetMethod: emailOtp.enabled() ? 'otp' : 'link'
+    };
     const user = await User.findOne({ email });
     if (!user) return res.json(generic);
+
+    if (emailOtp.enabled()) {
+      const r = await emailOtp.issue(email, 'password-reset', { name: user.name });
+      if (!r.ok && r.reason !== 'cooldown') console.error('Password reset OTP issue failed:', r.reason);
+      return res.json(generic);
+    }
+
+    // Keep existing reset links working when email OTP is intentionally disabled.
     const raw = crypto.randomBytes(32).toString('hex');
     user.passwordResetTokenHash = crypto.createHash('sha256').update(raw).digest('hex');
     user.passwordResetExpires = new Date(Date.now() + 30 * 60 * 1000);
@@ -409,7 +428,40 @@ router.post('/request-reset', resetLimiter, honeypot({ success: true, message: '
       console.log('DEV PASSWORD RESET URL:', resetUrl);
     }
     return res.json(generic);
-  } catch(e) { console.error('Password reset request:',e); res.json({success:true,message:'If that email exists, a password reset link has been sent.'}); }
+  } catch(e) {
+    console.error('Password reset request:', e);
+    res.json({
+      success: true,
+      message: 'If that email exists, a password reset code has been sent.',
+      resetMethod: emailOtp.enabled() ? 'otp' : 'link'
+    });
+  }
+});
+
+router.post('/reset-password/otp', resetLimiter, validate([otpEmailRule, otpCodeRule]), async (req, res) => {
+  const genericError = { error: 'The reset code is invalid or expired.' };
+  try {
+    const email = req.body.email.toLowerCase().trim();
+    const password = String(req.body.password || '');
+    if (!strongPassword(password)) return res.status(400).json({ error: 'Password must be 10+ characters and include uppercase, lowercase, and a number.' });
+    const result = await emailOtp.verify(email, 'password-reset', req.body.otp);
+    if (!result.ok) return res.status(400).json(genericError);
+
+    const user = await User.findOne({ email });
+    if (!user) return res.status(400).json(genericError);
+    user.password = await bcrypt.hash(password, 12);
+    user.passwordResetTokenHash = '';
+    user.passwordResetExpires = null;
+    user.sessionVersion = Number(user.sessionVersion || 0) + 1;
+    await user.save();
+    await OtpChallenge.deleteOne({ email, purpose: 'password-reset' });
+    clearFailedLogins(req, email);
+    clearLoginFailures(email, req);
+    return res.json({ success: true, message: 'Password reset successfully' });
+  } catch (e) {
+    console.error('Password reset OTP verification:', e);
+    return res.status(500).json({ error: 'Password reset failed. Please try again.' });
+  }
 });
 
 router.post('/reset-password', async (req, res) => {
@@ -425,6 +477,7 @@ router.post('/reset-password', async (req, res) => {
     user.passwordResetExpires = null;
     user.sessionVersion = Number(user.sessionVersion || 0) + 1;
     await user.save();
+    await OtpChallenge.deleteOne({ email: user.email, purpose: 'password-reset' });
     res.json({success:true,message:'Password reset successfully'});
   } catch(e){ res.status(500).json({error:'Password reset failed'}); }
 });

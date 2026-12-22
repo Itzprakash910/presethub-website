@@ -7,7 +7,7 @@
   const LEGACY_KEY = 'presethub_cookie_consent_v1';
   const VISITOR_KEY = 'presethub_visitor_id';
   const VERSION = '2026-11-03';
-  const ADSENSE_CLIENT = 'ca-pub-3554311294133493';
+  const ADSENSE_CLIENT = String(window.PresetHubAdsConfig?.client || '');
   const PURPOSES = ['analytics', 'ads', 'marketing'];
 
   const store = {

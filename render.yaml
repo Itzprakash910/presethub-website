@@ -14,6 +14,10 @@ services:
         value: https://presethub.site
       - key: ADSENSE_CLIENT
         value: ca-pub-3554311294133493
+      - key: ADSENSE_HOME_SLOT
+        value: "6615443958"
+      - key: ADSENSE_PRESET_DETAIL_SLOT
+        value: "2217571977"
       - key: NODE_VERSION
         value: 20.19.0
       - key: JWT_SECRET
@@ -66,6 +70,8 @@ services:
         sync: false
       - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: EMAIL_OTP
+        value: "on"
       - key: ADMIN_PATH
         sync: false
       - key: ADMIN_REQUIRE_2FA

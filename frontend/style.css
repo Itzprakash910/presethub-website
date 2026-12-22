@@ -1611,6 +1611,18 @@ body.dark .feat-tag, [data-theme="dark"] .feat-tag { color: #f0c987; }
 .preset-card .card-actions .btn { flex:1 1 100%; min-width:0; white-space:nowrap; }
 /* v3.25: sponsored cards keep the preset look; the tag is clearly labelled */
 .ad-card .ad-tag { background:#1c1c1c; color:#fff; }
+/* Keep sponsored cards aligned to the content-card height in each homepage feed. */
+.featured-grid > .featured-card.ad-card { height:100%; min-width:0; }
+.featured-grid > .featured-card.ad-card .featured-body { display:flex; flex-direction:column; }
+.featured-grid > .featured-card.ad-card .card-actions { margin-top:auto; }
+.preset-grid > .preset-card.ad-card { display:flex; flex-direction:column; height:100%; min-width:0; }
+.preset-grid > .preset-card.ad-card .thumb { flex:0 0 128px; }
+.preset-grid > .preset-card.ad-card .info { display:flex; flex:1; flex-direction:column; }
+.preset-grid > .preset-card.ad-card .card-actions { margin-top:auto; }
+.text-grid > .text-card.ad-card { height:100%; min-width:0; }
+@media(max-width:640px) {
+  .preset-grid > .preset-card.ad-card .thumb { flex-basis:108px; }
+}
 
 /* v3.25.2: QR share card */
 .share-card-box{padding:12px}
@@ -1676,3 +1688,83 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* ---- v3.26.3: sponsored cards in Featured / सभी Presets / Shayari. They reuse each section's own card classes,
    so width, height, radius, margin and padding match the real cards. Pro members see no ads. ---- */
 body.is-pro .ad-card { display: none !important; }
+
+/* Shared page polish: use the same theme tokens across home, content, admin and creator pages. */
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, "Noto Sans Devanagari", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+header {
+  background: var(--header-bg);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 20px var(--shadow);
+}
+.nav-search {
+  background: var(--input-bg);
+}
+.nav-search:focus-within {
+  background: var(--card-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.nav-search input { color: var(--text); }
+.nav-search button { min-height: 40px; background: var(--text); color: var(--card-bg); }
+.nav-search button:hover { background: var(--accent-text); }
+.btn-primary {
+  background: var(--text);
+  color: var(--card-bg);
+  border: 1px solid var(--text);
+}
+body.dark .btn-primary {
+  background: var(--text);
+  color: var(--card-bg);
+  border-color: var(--text);
+}
+.btn-primary:hover { background: var(--accent-text); border-color: var(--accent-text); color: #fff; }
+body.dark .btn-primary:hover { background: var(--accent); border-color: var(--accent); color: #1c1c1c; }
+.btn-outline {
+  color: var(--text);
+  border-color: var(--border);
+}
+.btn-outline:hover { background: var(--input-bg); color: var(--text); border-color: var(--accent); }
+.btn-accent { background: var(--accent); color: #1c1c1c; }
+.btn-accent:hover { background: var(--accent-hover); color: #1c1c1c; }
+.section-title { font-size: clamp(1.35rem, 2.2vw, 1.8rem); line-height: 1.25; }
+.section-title a { color: var(--accent-text); }
+.filter-select {
+  border-color: var(--input-border);
+  background: var(--card-bg);
+  color: var(--text);
+}
+.category-card, .creator-card, .preset-card, .featured-card, .text-card {
+  background: var(--card-bg);
+  color: var(--text);
+  border-color: var(--border);
+}
+.preset-card { box-shadow: 0 4px 16px var(--shadow); }
+.category-card:hover, .creator-card:hover, .preset-card:hover, .featured-card:hover {
+  border-color: var(--accent);
+}
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  color: var(--text);
+  background-color: var(--input-bg);
+  border-color: var(--input-border);
+  font: inherit;
+}
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
+  border-color: var(--accent-text);
+}
+button, .btn, .tx-btn, .cd-btn, .tx-primary, .pro-buy {
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+@media (max-width: 640px) {
+  .container { padding-right: 16px; padding-left: 16px; }
+  .section-title { gap: 8px; margin-bottom: 16px; }
+  .pro-plans { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

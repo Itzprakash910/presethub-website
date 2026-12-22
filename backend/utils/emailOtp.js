@@ -1,10 +1,10 @@
 'use strict';
 /**
- * E-mail one-time codes for signup and login.
+ * E-mail one-time codes for signup, login, and password recovery.
  *  - 6 characters (letters + digits, no look-alikes such as 0/O or 1/I) from crypto.randomInt; valid 10 minutes; single use.
  *  - Only HMAC-SHA256(JWT_SECRET, purpose|email|code) is stored, never the code itself.
  *  - At most 5 wrong guesses per code (counted atomically), 60 s between sends, 5 sends per hour per address.
- *  - Switches itself off when mail cannot be sent (no GMAIL_USER+GMAIL_APP_PASSWORD and no RESEND_API_KEY+MAIL_FROM) or EMAIL_OTP=off.
+ *  - EMAIL_OTP=on keeps OTP mandatory even if mail configuration is broken (issuance then fails closed); off disables it.
  */
 const crypto = require('crypto');
 const { OtpChallenge } = require('../models');
@@ -15,7 +15,10 @@ const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_SENDS_PER_HOUR = 5;
 
-const enabled = () => canSendMail() && String(process.env.EMAIL_OTP || 'on').toLowerCase() !== 'off';
+const enabled = () => {
+  const setting = String(process.env.EMAIL_OTP || '').toLowerCase();
+  return setting === 'on' || (setting !== 'off' && canSendMail());
+};
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = e => String(e || '').toLowerCase().trim();
 const hashCode = (email, purpose, code) =>
@@ -26,7 +29,9 @@ const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const newCode = () => Array.from({ length: 6 }, () => CODE_CHARS[crypto.randomInt(0, CODE_CHARS.length)]).join('');
 
 function mailBody(code, purpose, name) {
-  const what = purpose === 'signup' ? 'finish creating your PresetHub account' : 'log in to PresetHub';
+  const what = purpose === 'signup' ? 'finish creating your PresetHub account'
+    : purpose === 'password-reset' ? 'reset your PresetHub password'
+      : 'log in to PresetHub';
   return `<div style="font-family:Arial,sans-serif;max-width:480px"><p>Hi ${esc(name || 'there')},</p>
 <p>Use this code to ${what}:</p>
 <p style="font-size:30px;letter-spacing:8px;font-weight:700;margin:16px 0;font-family:Consolas,monospace">${code}</p>
@@ -58,7 +63,10 @@ async function issue(email, purpose, { payload, name, resendOnly = false } = {})
   };
   if (payload !== undefined) doc.payload = payload;
   await OtpChallenge.updateOne({ email, purpose }, { $set: doc, $setOnInsert: { email, purpose } }, { upsert: true });
-  const sent = await sendUserMail(email, purpose === 'signup' ? 'Your PresetHub signup code' : 'Your PresetHub login code', mailBody(code, purpose, name || (existing && existing.payload && existing.payload.name)));
+  const subject = purpose === 'signup' ? 'Your PresetHub signup code'
+    : purpose === 'password-reset' ? 'Your PresetHub password reset code'
+      : 'Your PresetHub login code';
+  const sent = await sendUserMail(email, subject, mailBody(code, purpose, name || (existing && existing.payload && existing.payload.name)));
   if (!sent) { await OtpChallenge.deleteOne({ email, purpose }).catch(() => {}); return { ok: false, reason: 'mail_failed' }; }
   return { ok: true };
 }
