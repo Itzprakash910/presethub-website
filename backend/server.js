@@ -691,6 +691,13 @@ app.get('/llms.txt', (req, res) => {
   res.type('text/markdown; charset=utf-8').set('Cache-Control', 'public, max-age=3600').sendFile(path.join(frontendRoot, 'llms.txt'));
 });
 
+// ARD well-known paths bypass static dotfile restrictions and remain available during database startup.
+app.get(['/.well-known/ai-catalog.json', '/.well-known/ard.json'], (req, res) => {
+  res.type('application/ai-catalog+json; charset=utf-8')
+    .set('Cache-Control', 'public, max-age=3600')
+    .sendFile(path.join(frontendRoot, 'ai-catalog.json'));
+});
+
 // Frontend JS/CSS: minified + gzip/brotli (in memory, sources untouched) with long cache for ?v= URLs.
 app.use(require('./utils/assetMinify').assetMinify(frontendRoot));
 

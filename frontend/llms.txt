@@ -5,6 +5,8 @@
 ## Key pages
 
 - [Home](https://presethub.site/): presets, shayari and today's pick
+- [Featured presets](https://presethub.site/presets/featured/): curated Lightroom presets
+- [Latest presets](https://presethub.site/presets/latest/): newly published Lightroom presets
 - [All presets](https://presethub.site/presets/): browse Lightroom presets by category and price
 - [Shayari and text prompts](https://presethub.site/shayari/): sad shayari, true lines, love, attitude and captions
 - [Hashtags](https://presethub.site/tags/): every tag across presets and shayari
@@ -24,3 +26,8 @@
 ## Sitemap
 
 - [sitemap.xml](https://presethub.site/sitemap.xml)
+
+## Agent discovery
+
+- [ARD / AI Catalog manifest](https://presethub.site/.well-known/ai-catalog.json): structured catalog of PresetHub's public collections and discovery resources
+- [ARD compatibility manifest](https://presethub.site/.well-known/ard.json): the same catalog at the alternate ARD well-known path

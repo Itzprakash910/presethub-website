@@ -1,0 +1,82 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "PresetHub",
+    "identifier": "https://presethub.site",
+    "documentationUrl": "https://presethub.site/about.html"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:presethub.site:collection/featured-presets",
+      "displayName": "Featured Lightroom Presets",
+      "type": "text/html",
+      "url": "https://presethub.site/presets/featured/",
+      "description": "Curated Lightroom presets published on PresetHub.",
+      "tags": ["Lightroom presets", "featured", "photography"],
+      "representativeQueries": [
+        "Find featured Lightroom presets on PresetHub",
+        "Show me curated photo presets"
+      ]
+    },
+    {
+      "identifier": "urn:air:presethub.site:collection/latest-presets",
+      "displayName": "Latest Lightroom Presets",
+      "type": "text/html",
+      "url": "https://presethub.site/presets/latest/",
+      "description": "Recently published Lightroom presets on PresetHub.",
+      "tags": ["Lightroom presets", "latest", "photography"],
+      "representativeQueries": [
+        "Find the latest Lightroom presets on PresetHub",
+        "Show recently published photo presets"
+      ]
+    },
+    {
+      "identifier": "urn:air:presethub.site:collection/all-presets",
+      "displayName": "All Lightroom Presets",
+      "type": "text/html",
+      "url": "https://presethub.site/presets/",
+      "description": "Browse PresetHub Lightroom presets by category and price.",
+      "tags": ["Lightroom presets", "XMP", "DNG", "photography"],
+      "representativeQueries": [
+        "Browse all Lightroom presets on PresetHub",
+        "Find free and premium XMP or DNG presets"
+      ]
+    },
+    {
+      "identifier": "urn:air:presethub.site:collection/shayari",
+      "displayName": "Shayari and Text Prompts",
+      "type": "text/html",
+      "url": "https://presethub.site/shayari/",
+      "description": "Browse shayari, true lines, captions, and text prompts on PresetHub.",
+      "tags": ["shayari", "captions", "text prompts"],
+      "representativeQueries": [
+        "Find shayari and captions on PresetHub",
+        "Browse Hindi shayari and text prompts"
+      ]
+    },
+    {
+      "identifier": "urn:air:presethub.site:resource/llms",
+      "displayName": "PresetHub AI-readable site guide",
+      "type": "text/markdown",
+      "url": "https://presethub.site/llms.txt",
+      "description": "Markdown overview of PresetHub's public pages and resources.",
+      "tags": ["AI", "site guide", "Markdown"],
+      "representativeQueries": [
+        "What public resources does PresetHub provide?",
+        "Find PresetHub's pages for presets and shayari"
+      ]
+    },
+    {
+      "identifier": "urn:air:presethub.site:resource/sitemap",
+      "displayName": "PresetHub XML sitemap",
+      "type": "application/xml",
+      "url": "https://presethub.site/sitemap.xml",
+      "description": "Sitemap of public PresetHub pages and published presets.",
+      "tags": ["sitemap", "SEO", "public pages"],
+      "representativeQueries": [
+        "Find the sitemap of public PresetHub pages",
+        "Discover PresetHub URLs for crawling"
+      ]
+    }
+  ]
+}
