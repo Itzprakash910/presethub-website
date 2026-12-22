@@ -1,14 +1,17 @@
 /* ===== DESIGN TOKENS (light + dark) ===== */
 :root {
-  --bg: #f8f6f2;
-  --text: #1e1e1e;
-  --muted: #6b6b6b;
-  --card-bg: #ffffff;
-  --border: #f0ebe3;
-  --header-bg: #ffffff;
+  color-scheme: light;
+  --bg: #f3efe7;
+  --text: #302f2c;
+  --muted: #706e68;
+  --card-bg: #f8f5ef;
+  --surface: var(--card-bg);
+  --card: var(--card-bg);
+  --border: #e2dcd2;
+  --header-bg: #f8f5ef;
   --shadow: rgba(0,0,0,0.05);
-  --input-bg: #f2efea;
-  --input-border: #ddd;
+  --input-bg: #ebe6dd;
+  --input-border: #d7d0c6;
   --accent: #d4a373;
   --accent-hover: #c9955e;
   --accent-text: #8a5a2b;   /* accent colour readable as TEXT on light bg (WCAG AA) */
@@ -19,21 +22,22 @@
   --thumb-bg: #e8e0d6;
 }
 body.dark {
-  --bg: #141414;
-  --text: #ececec;
-  --muted: #a8a8a8;
-  --card-bg: #1f1f1f;
-  --border: #333;
-  --header-bg: #1a1a1a;
-  --shadow: rgba(0,0,0,0.5);
-  --input-bg: #2a2a2a;
-  --input-border: #444;
+  color-scheme: dark;
+  --bg: #232526;
+  --text: #e5e1d8;
+  --muted: #b2b1ab;
+  --card-bg: #2b2e30;
+  --border: #414547;
+  --header-bg: #272a2b;
+  --shadow: rgba(0,0,0,0.24);
+  --input-bg: #34383a;
+  --input-border: #505456;
   --accent-text: #e6bf90;
   --star: #f4b860;
   --success: #4fd1c0;
-  --hero-from: #1a1a1a;
-  --hero-to: #222;
-  --thumb-bg: #2c2c2c;
+  --hero-from: #272a2b;
+  --hero-to: #303334;
+  --thumb-bg: #383c3e;
 }
 /* ===== RESET & BASE ===== */
 * {
@@ -44,8 +48,8 @@ body.dark {
 
 body {
   font-family: "Inter", sans-serif;
-  background: #f8f6f2;
-  color: #1e1e1e;
+  background: var(--bg);
+  color: var(--text);
   line-height: 1.5;
 }
 
@@ -64,7 +68,7 @@ img { max-width: 100%; display: block; }
   margin-bottom: 40px;
 }
 .creator-card {
-  background: #fff;
+  background: var(--card-bg);
   padding: 20px;
   border-radius: 16px;
   text-align: center;
@@ -89,7 +93,7 @@ img { max-width: 100%; display: block; }
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.1);
   z-index: 1000;
