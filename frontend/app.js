@@ -455,16 +455,44 @@
   async function loadFeatured(force=false) {
     const box=$('#featuredGrid'); if(!box) return;
     const cached=!force ? cacheGet('featured') : null;
-    if(cached){ state.featured=cached; box.innerHTML=cached.map(featuredCard).join(''); updateHeroFeatured(cached[0]); }
+    if(cached){ state.featured=cached; box.innerHTML=featuredWithAds(cached); updateHeroFeatured(cached[0]); }
     try {
       const data=await api('/presets/featured?limit=8');
       state.featured=data||[]; cacheSet('featured',state.featured);
-      box.innerHTML=state.featured.map(featuredCard).join('') || '<div class="empty-state">No featured presets yet.</div>';
+      box.innerHTML=featuredWithAds(state.featured) || '<div class="empty-state">No featured presets yet.</div>';
       updateHeroFeatured(state.featured[0]);
     } catch(_){
       if(!cached) box.innerHTML='<div class="empty-state">Featured presets will appear here.</div>';
       if(cached?.[0]) updateHeroFeatured(cached[0]);
     }
+  }
+
+  // Featured ad card: built from the same classes as featuredCard, so it gets the same width, height, radius, margin and padding.
+  function adFeaturedCardHtml(a) {
+    const link = /^https?:\/\//i.test(a.linkUrl || '') ? a.linkUrl : '';
+    const title = a.title || a.productName || 'Sponsored';
+    const id = esc(a.id || '');
+    const price = Number(a.salePrice || 0);
+    const discount = Number(a.discountPercent || 0);
+    const offer = discount > 0 ? `${discount}% OFF` : (price > 0 ? money(price) : 'Featured');
+    return `<article class="featured-card ad-card" aria-label="Sponsored: ${esc(title)}"><div class="featured-image" data-ad-open="${esc(link)}" data-ad-id="${id}" role="button" tabindex="0" aria-label="Open ${esc(title)}">${a.imageUrl ? imgTag(a.imageUrl, title, '', 480) : ''}</div><div class="featured-body"><div class="featured-top"><span class="tag ad-tag">Sponsored</span></div><h3>${esc(title)}</h3><p>${esc(a.description || '')}</p><div class="featured-stats"><span>${offer}</span></div><div class="card-actions"><button class="btn btn-primary btn-sm" data-ad-open="${esc(link)}" data-ad-id="${id}">${esc(a.ctaText || 'Open')}</button></div></div></article>`;
+  }
+
+  // Shayari ad card: text only, built from the same classes as a shayari card (text-card).
+  function adTextCardHtml(a) {
+    const link = /^https?:\/\//i.test(a.linkUrl || '') ? a.linkUrl : '';
+    const title = a.title || a.productName || 'Sponsored';
+    const id = esc(a.id || '');
+    return `<article class="text-card ad-card" aria-label="Sponsored: ${esc(title)}"><div class="text-card-top"><span class="text-cat ad-tag">Sponsored</span></div><h3 class="text-title">${esc(title)}</h3><p class="text-body">${esc(a.description || '')}</p><div class="text-actions"><button class="tx-btn" data-ad-open="${esc(link)}" data-ad-id="${id}"><span>${esc(a.ctaText || 'Open')}</span></button></div></article>`;
+  }
+
+  // Featured grid: the sponsored card sits after the 4th preset (or at the end when there are fewer than 4).
+  function featuredWithAds(list) {
+    if (!list || !list.length) return '';
+    const out = list.map(featuredCard);
+    const ads = state.ads || [];
+    if (ads.length) out.splice(Math.min(3, out.length), 0, adFeaturedCardHtml(ads[0]));
+    return out.join('');
   }
 
   function adCardHtml(a) {
@@ -498,6 +526,10 @@
     try { const r = await api('/ads/feed'); state.ads = r.ads || []; }
     catch (_) { state.ads = []; }
     if (state.presets && state.presets.length) renderPresetGrid();
+    // Redraw the featured grid so its sponsored card appears, and let the shayari section know ads are ready.
+    const fbox = $('#featuredGrid');
+    if (fbox && state.featured && state.featured.length) fbox.innerHTML = featuredWithAds(state.featured);
+    document.dispatchEvent(new CustomEvent('ph:ads-ready'));
   }
 
   // ============ LOAD PRESETS ============
@@ -2095,6 +2127,8 @@
   });
 
   window.PresetHubApp = { openAuth: m => openAuth(m || 'login'), toast: (...a) => toast(...a), user: () => state.user, showPro: () => showProModal(), checkout: (endpoint, body) => openYoupiCheckout(endpoint, body) };
+  // Read by texts.js to place one sponsored card in the Shayari section.
+  window.PresetHubAds = { textCard: () => { const list = state.ads || []; return list.length ? adTextCardHtml(list[list.length > 1 ? 1 : 0]) : ''; } };
   window.addEventListener('DOMContentLoaded', bootstrap);
   window.addEventListener('pageshow', () => { resumeQueuedUploads().catch(()=>{}); });
   window.addEventListener('focus', () => { resumeQueuedUploads().catch(()=>{}); if (navigator.onLine) refreshPublicData(); });

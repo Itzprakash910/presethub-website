@@ -178,15 +178,25 @@
     const grid = $('#textGrid', box);
     const chips = $('#textChips', box);
     if (chips) chips.innerHTML = Object.entries(CATS).slice(0, 8).map(([k, v]) => `<a class="text-chip" href="/shayari/category/${k}/">${v}</a>`).join('');
+    // Sponsored card goes after the 3rd shayari (text-only layout). Shown only when at least 3 shayari exist.
+    let lastItems = null;
+    const withTextAd = items => {
+      const cards = items.map(t => cardHtml(t));
+      const ad = window.PresetHubAds && window.PresetHubAds.textCard();
+      if (ad && cards.length >= 3) cards.splice(3, 0, ad);
+      return cards.join('');
+    };
     const load = async () => {
       grid.setAttribute('aria-busy', 'true');
       grid.innerHTML = textSkeleton(6);
       try {
         const r = await api('?limit=6&sort=new');
         grid.removeAttribute('aria-busy');
-        grid.innerHTML = r.items.length ? r.items.map(t => cardHtml(t)).join('') : '<div class="empty-state"><h3>No shayari yet</h3><p>Be the first to post.</p></div>';
+        lastItems = r.items; grid.innerHTML = r.items.length ? withTextAd(r.items) : '<div class="empty-state"><h3>No shayari yet</h3><p>Be the first to post.</p></div>';
       } catch (e) { grid.removeAttribute('aria-busy'); grid.innerHTML = `<div class="empty-state"><p>${esc(e.message)}</p><button class="btn btn-outline btn-sm" data-retry-texts>Try again</button></div>`; }
     };
+    // Ads can arrive after the shayari; redraw once so the sponsored card appears.
+    document.addEventListener('ph:ads-ready', () => { if (lastItems && lastItems.length && !grid.querySelector('.ad-card')) grid.innerHTML = withTextAd(lastItems); });
     window.__txAfterPost = load;
     await load();
   }
