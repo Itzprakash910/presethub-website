@@ -23,7 +23,11 @@ router.get('/feed', async (req, res) => {
         { $or: [{ startsAt: null }, { startsAt: { $lte: now } }] },
         { $or: [{ endsAt: null }, { endsAt: { $gte: now } }] },
       ]
-    }).sort({ createdAt: -1 }).limit(12).lean();
+    }).sort({ createdAt: -1 }).limit(60).lean();
+    // Rank by performance: click-through rate (clicks / impressions), smoothed so new ads still get seen; newer ads win ties.
+    const score = a => ((a.clicks || 0) + 1) / ((a.impressions || 0) + 10);
+    ads.sort((x, y) => (score(y) - score(x)) || (new Date(y.createdAt) - new Date(x.createdAt)));
+    ads.splice(12);
     if (ads.length) HomeAd.updateMany({ _id: { $in: ads.map(a => a._id) } }, { $inc: { impressions: 1 } }).catch(() => {});
     res.set('Cache-Control', 'private, max-age=60');
     res.json({ ads: ads.map(serialize) });
