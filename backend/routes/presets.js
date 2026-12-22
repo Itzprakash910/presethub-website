@@ -5,7 +5,7 @@ const { v4: uuidv4 } = require('uuid');
 const auth = require('../middleware/auth');
 const { optionalAuth } = require('../middleware/auth');
 const { Preset, User, Download, Share, Order } = require('../models');
-const { uploadFields, bulkUploadFields, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
+const { uploadFields, bulkUploadFields, uploadConcurrency, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
 const { uploadToMongo, deleteFromMongo, getStoredFileStream } = require('../config/mongoStorage');
 const jwt = require('jsonwebtoken');
 const { validate, presetValidation } = require('../utils/validators');
@@ -138,7 +138,7 @@ router.get('/search', async (req, res) => {
 });
 
 // ===== BULK UPLOAD (BEFORE /:id) =====
-router.post('/bulk', auth, uploadLimiter, bulkUploadFields, async (req, res) => {
+router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, async (req, res) => {
   try {
     validateParsedUploads(req);
     const user = await User.findById(req.user.id).select('name').lean();
@@ -148,7 +148,7 @@ router.post('/bulk', auth, uploadLimiter, bulkUploadFields, async (req, res) => 
     const previewFiles = req.files?.previewImages || [];
 
     if (presetFiles.length === 0) return res.status(400).json({ error: 'No preset files uploaded' });
-    if (presetFiles.length > 20) return res.status(400).json({ error: 'Max 20 presets per bulk upload' });
+    if (presetFiles.length > 8) return res.status(400).json({ error: 'Max 8 presets per bulk upload' });
 
     const common = {
       category: (req.body.category || 'General').trim().slice(0, 50),
@@ -234,6 +234,9 @@ router.post('/bulk', auth, uploadLimiter, bulkUploadFields, async (req, res) => 
     });
   } catch (err) {
     console.error('Bulk upload error:', err);
+    if (err?.status === 400 || err?.code === 'INVALID_UPLOAD' || err?.code === 'LIMIT_TOTAL_SIZE') {
+      return res.status(400).json({ error: err.message });
+    }
     res.status(500).json({ error: 'Bulk upload failed' });
   }
 });
@@ -323,7 +326,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // ===== SINGLE UPLOAD =====
-router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmail, uploadLimiter, uploadFields, validate(presetValidation), async (req, res) => {
+router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmail, uploadLimiter, uploadConcurrency, uploadFields, validate(presetValidation), async (req, res) => {
   let fileStorageKey = '';
   let previewStorageKey = '';
   try {
@@ -369,6 +372,9 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
     res.status(201).json({ ...toPublicPreset(preset.toObject()), fileUrl: preset.fileUrl, originalName: preset.originalName, published: true });
   } catch (err) {
     console.error('Upload error:', err);
+    if (err?.status === 400 || err?.code === 'INVALID_UPLOAD' || err?.code === 'LIMIT_TOTAL_SIZE') {
+      return res.status(400).json({ error: err.message });
+    }
     if (err?.code === 11000 && req.body?.uploadId) {
       const existing = await Preset.findOne({ uploadId: String(req.body.uploadId).trim().slice(0, 100) }).lean().catch(() => null);
       if (existing) {
@@ -558,7 +564,7 @@ router.delete('/:id', auth, async (req, res) => {
 });
 
 // ===== UPDATE =====
-router.put('/:id', auth, uploadLimiter, uploadFields, async (req, res) => {
+router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (req, res) => {
   let newFileUrl = '';
   let newPreviewUrl = '';
   try {
@@ -605,7 +611,7 @@ router.put('/:id', auth, uploadLimiter, uploadFields, async (req, res) => {
     if (newFileUrl) await deleteFromMongo(newFileUrl).catch(() => {});
     if (newPreviewUrl) await deleteFromMongo(newPreviewUrl).catch(() => {});
     console.error('Preset update error:', err);
-    if (/Invalid image|extension does not match|Only JPG|Unsupported preset|Invalid ZIP|Bulk upload total/i.test(String(err.message || ''))) return res.status(400).json({ error: err.message });
+    if (err?.status === 400 || err?.code === 'INVALID_UPLOAD' || err?.code === 'LIMIT_TOTAL_SIZE' || /Invalid image|extension does not match|Only JPG|Unsupported preset|Invalid ZIP|Bulk upload total/i.test(String(err.message || ''))) return res.status(400).json({ error: err.message });
     res.status(500).json({ error: 'Preset update failed' });
   }
 });

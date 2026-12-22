@@ -3,7 +3,7 @@ services:
     name: presethub
     runtime: node
     rootDir: backend
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: true
@@ -15,7 +15,7 @@ services:
       - key: ADSENSE_CLIENT
         value: ca-pub-3554311294133493
       - key: NODE_VERSION
-        value: 20.11.0
+        value: 20.19.0
       - key: JWT_SECRET
         sync: false
       - key: ADMIN_EMAIL

@@ -5,7 +5,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const auth = require('../middleware/auth');
 const { User, Preset, Download, SupportRequest } = require('../models');
-const { uploadAvatar, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
+const { uploadAvatar, uploadConcurrency, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
 const { uploadToMongo } = require('../config/mongoStorage');
 const { createNotification, evaluateAchievements, sendWebPush } = require('../utils/notifications');
 
@@ -75,7 +75,7 @@ router.put('/me', auth, async (req, res) => {
   res.json(safe);
 });
 
-router.put('/me/avatar', auth, uploadLimiter, uploadAvatar, async (req, res) => {
+router.put('/me/avatar', auth, uploadLimiter, uploadConcurrency, uploadAvatar, async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No profile image selected' });
     validateParsedUploads(req);
@@ -87,6 +87,7 @@ router.put('/me/avatar', auth, uploadLimiter, uploadAvatar, async (req, res) => 
     res.json({ success: true, avatar: url, message: 'Profile image updated' });
   } catch (e) {
     console.error('Avatar error:', e);
+    if (e?.status === 400 || e?.code === 'INVALID_UPLOAD' || e?.code === 'LIMIT_TOTAL_SIZE') return res.status(400).json({ error: e.message });
     if (/Invalid image|extension does not match|Only JPG|No profile image/i.test(String(e.message || ''))) return res.status(400).json({ error: e.message });
     res.status(500).json({ error: 'Profile image upload failed. Please try again.' });
   }

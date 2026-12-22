@@ -4,10 +4,10 @@
   "private": true,
   "description": "PresetHub \u2013 Lightroom preset marketplace (Railway-ready root)",
   "engines": {
-    "node": "20.x"
+    "node": ">=20.19.0 <21"
   },
   "scripts": {
-    "postinstall": "npm --prefix backend install --omit=dev",
+    "postinstall": "npm ci --prefix backend --omit=dev",
     "build": "echo No build step needed",
     "start": "node backend/server.js",
     "dev": "npm --prefix backend run dev",

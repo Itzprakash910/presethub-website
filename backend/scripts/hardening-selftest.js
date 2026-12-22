@@ -15,6 +15,7 @@ const { honeypot } = require(U('utils/honeypot.js'));
 const adminIp = require(U('middleware/adminIp.js'));
 const ev = require(U('utils/emailVerification.js'));
 const { securityGuard } = require(U('utils/alerts.js'));
+const { adminRoleFor, canUse } = require(U('utils/permissions.js'));
 const res = () => ({ code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } });
 (async () => {
   let ok = 0, bad = 0; const t = (n, c) => { console.log((c ? 'PASS ' : 'FAIL ') + n); c ? ok++ : bad++; };
@@ -35,6 +36,8 @@ const res = () => ({ code: 200, body: null, status(c) { this.code = c; return th
   passed = false; adminIp({ ip: '::ffff:1.2.3.4' }, res(), () => { passed = true; }); t('listed IP (IPv4-mapped IPv6) passes', passed);
   r = res(); passed = false; adminIp({ ip: '9.9.9.9' }, r, () => { passed = true; }); t('other IP gets 404', !passed && r.code === 404);
   delete process.env.ADMIN_IP_ALLOWLIST;
+  t('admin with a missing role receives no permissions', adminRoleFor({ role: 'admin', adminRole: '' }) === '' && !canUse(adminRoleFor({ role: 'admin', adminRole: '' }), 'view'));
+  t('valid Super Admin role remains fully authorized', adminRoleFor({ role: 'admin', adminRole: 'super' }) === 'super' && canUse('super', 'super'));
   // injection guard
   const guard = (req) => { const rr = res(); let next = false; securityGuard({ ip: '1', originalUrl: '/api/x', query: {}, params: {}, body: {}, ...req }, rr, () => { next = true; }); return { rr, next }; };
   t('{"$ne":null} in body is blocked', guard({ body: { password: { $ne: null } } }).rr.code === 400);

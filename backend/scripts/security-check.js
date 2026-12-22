@@ -85,6 +85,9 @@ check('Redirects do not trust the raw Host header', !/redirect\(301, `https:\/\/
 // 6. Admin router is guarded.
 const admin = read('backend/routes/admin.js');
 check('Admin router requires auth + admin role', /router\.use\(auth,\s*isAdmin\)/.test(admin));
+const authMiddleware = read('backend/middleware/auth.js');
+check('Missing or invalid admin roles do not default to Super Admin', /adminRole:\s*adminRoleFor\(user\)/.test(authMiddleware) && /ROLES\.includes\(user\.adminRole\)/.test(read('backend/utils/permissions.js')) && !/user\.adminRole\s*\|\|\s*'super'/.test(authMiddleware));
+check('Admin CLI explicitly grants Super Admin to new bootstrap accounts', /role:\s*'admin',\s*adminRole:\s*'super'/.test(read('backend/create-admin.js')));
 const adminBootstrap = read('backend/server.js');
 check('Startup never promotes an existing account to admin', !/else if \(existing\.role !== 'admin'\)[\s\S]{0,220}existing\.role = 'admin'/.test(adminBootstrap));
 check('Automatic admin bootstrap requires a 12+ character password', /password\.length < 12/.test(adminBootstrap));
@@ -215,8 +218,10 @@ check('.env.example documents the new keys (GMAIL_*, ADMIN_PATH, IP_BLOCK)', ['G
   check('Permissions-Policy only uses features every browser/Googlebot recognises (no bluetooth / interest-cohort)', pp.length > 0 && !/bluetooth|interest-cohort/.test(pp));
   check('robots.txt lets Google read the public ads feed and presets API (needed to render the home page)', /Allow: \/api\/ads\/feed/.test(srv2) && /Allow: \/api\/ads\/feed/.test(read('frontend/robots.txt')) && /Allow: \/api\/presets/.test(read('frontend/robots.txt')));
   const up = read('backend/middleware/upload.js');
-  const lim = up.match(/uploadAdImage = multer\(\{[\s\S]*?fields:\s*(\d+),\s*parts:\s*(\d+)/);
+  const lim = up.match(/uploadAdImage = multer\(\{[\s\S]*?fields:\s*(\d+),[\s\S]*?parts:\s*(\d+)/);
   check('Ad form (11 text fields + 1 image) fits the upload limits, so "Save ad" works', !!lim && Number(lim[1]) >= 15 && Number(lim[2]) >= 20);
+  check('Upload memory is bounded per request and concurrent upload count', /boundedMemoryStorage\(BULK_UPLOAD_MAX_BYTES\)/.test(up) && /MAX_CONCURRENT_UPLOADS\s*=\s*1/.test(up) && !/storage:\s*multer\.memoryStorage\(\)/.test(up));
+  check('Preset upload validation errors are returned as client errors', /code === 'INVALID_UPLOAD'/.test(read('backend/routes/presets.js')) && /LIMIT_TOTAL_SIZE/.test(read('backend/utils/errorHandler.js')));
   check('Avatars are served as small WebP thumbnails (no 3 MB originals)', (read('frontend/app.js').match(/thumbUrl\((?:src|u\.avatar), 320\)/g) || []).length >= 2 && /w=320/.test(read('frontend/creator.js')));
   check('/index.html redirects to / (one canonical home URL)', /req\.path === '\/index\.html'/.test(srv2));
   check('Admin Users table shows all columns and has a Manage window (role, Pro, block, delete)', /users-wide/.test(read('frontend/admin.js')) && /umRole/.test(read('frontend/admin-users.js')) && /umPro|data-um-pro/.test(read('frontend/admin-users.js')));

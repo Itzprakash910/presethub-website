@@ -16,7 +16,7 @@ const { getDbUsage, adminAlert } = require('../utils/alerts');
 const { getPlans, isProUser } = require('../utils/plans');
 const { getBotStatus } = require('../bot');
 const { deleteFromMongo, uploadToMongo } = require('../config/mongoStorage');
-const { uploadAdImage, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
+const { uploadAdImage, uploadConcurrency, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
 const { createNotification, sendWebPush } = require('../utils/notifications');
 
 const router = express.Router();
@@ -1170,7 +1170,7 @@ router.get('/ads', async (req, res) => {
   }
 });
 
-router.post('/ads', uploadAdImage, async (req, res) => {
+router.post('/ads', uploadConcurrency, uploadAdImage, async (req, res) => {
   try {
     if (req.file) validateParsedUploads(req);
     const payload = adPayload(req.body || {});
@@ -1185,7 +1185,7 @@ router.post('/ads', uploadAdImage, async (req, res) => {
   }
 });
 
-router.put('/ads/:id', uploadAdImage, async (req, res) => {
+router.put('/ads/:id', uploadConcurrency, uploadAdImage, async (req, res) => {
   try {
     if (!validObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ad ID' });
     if (req.file) validateParsedUploads(req);

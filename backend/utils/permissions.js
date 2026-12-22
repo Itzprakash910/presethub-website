@@ -12,6 +12,10 @@ const ROLE_PERMS = {
 const ROLES = Object.keys(ROLE_PERMS);
 const REFUND_SUPER_ABOVE_RUPEES = Number(process.env.REFUND_SUPER_ABOVE_RUPEES || 5000);
 
+function adminRoleFor(user) {
+  return user?.role === 'admin' && ROLES.includes(user.adminRole) ? user.adminRole : '';
+}
+
 // Maps an admin request to the permission it needs. null = any admin may use it (read-only overview).
 // Anything not listed and not a GET needs "super".
 function permissionFor(method, path) {
@@ -46,4 +50,4 @@ function refundNeedsSuper(amountRupees) {
   return Number(amountRupees || 0) > REFUND_SUPER_ABOVE_RUPEES;
 }
 
-module.exports = { ROLES, ROLE_PERMS, permissionFor, canUse, refundNeedsSuper, REFUND_SUPER_ABOVE_RUPEES };
+module.exports = { ROLES, ROLE_PERMS, adminRoleFor, permissionFor, canUse, refundNeedsSuper, REFUND_SUPER_ABOVE_RUPEES };

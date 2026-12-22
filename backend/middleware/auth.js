@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 const mongoose = require('mongoose');
+const { adminRoleFor } = require('../utils/permissions');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -92,7 +93,7 @@ const authenticate = async (req, res, next) => {
       id: decoded.id,
       email: decoded.email,
       role: user.role,
-      adminRole: user.role === 'admin' ? (user.adminRole || 'super') : ''
+      adminRole: adminRoleFor(user)
     };
 
     req.token = token;
