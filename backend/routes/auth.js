@@ -633,4 +633,18 @@ router.post('/mfa/disable', auth, adminOnly, async (req, res) => {
   } catch (e) { console.error('MFA disable error:', e.message); res.status(500).json({ error: 'Could not turn off two-step verification.' }); }
 });
 
+// Regenerates the 10 one-time backup codes. Needs the password and a current authenticator (or backup) code. Old codes stop working.
+router.post('/mfa/backup-codes', auth, adminOnly, async (req, res) => {
+  try {
+    const u = await User.findById(req.user.id).select('+password +mfaSecretEnc +mfaLastStep +mfaBackupHashes mfaEnabled');
+    if (!u || !u.mfaEnabled) return res.status(409).json({ error: 'Turn on two-step verification first.' });
+    if (!u.password || !(await bcrypt.compare(String(req.body && req.body.password || ''), u.password))) return res.status(401).json({ error: 'Password is incorrect.' });
+    if (!(await verifyMfaCode(u, req.body && req.body.code))) return res.status(401).json({ error: 'Two-step code is incorrect.' });
+    const backup = totp.generateBackupCodes();
+    await User.updateOne({ _id: u._id }, { $set: { mfaBackupHashes: backup.hashes } });
+    adminAlert({ type: 'security', severity: 'info', title: 'Admin regenerated two-step backup codes', fingerprint: `admin-mfa-codes-${u._id}`, email: false, details: { ...requestInfo(req) } });
+    res.json({ backupCodes: backup.codes }); // shown once; only hashes are stored
+  } catch (e) { console.error('Backup code error:', e.message); res.status(500).json({ error: 'Could not create new backup codes.' }); }
+});
+
 module.exports = router;
