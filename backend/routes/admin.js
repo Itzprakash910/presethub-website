@@ -1882,7 +1882,7 @@ router.delete('/users/:id', async (req, res) => {
       ShortLink.deleteMany({ $or: [{ userId: user._id }, { presetId: { $in: presetIds } }] }),
       Comment.deleteMany({ $or: [{ userId: user._id }, { presetId: { $in: presetIds } }] }),
       Message.deleteMany({ $or: [{ senderId: user._id }, { receiverId: user._id }] }),
-      Order.deleteMany({ userId: user._id }),
+      // Orders are kept: they are financial records (refunds, tax).
       User.updateMany({ followers: user._id }, { $pull: { followers: user._id } }),
       User.updateMany({ following: user._id }, { $pull: { following: user._id } }),
       User.updateMany({ 'referral.referredBy': user._id }, { $set: { 'referral.referredBy': null } })
@@ -1981,7 +1981,7 @@ router.get('/system', async (req, res) => {
       memoryMB: { rss: Math.round(mem.rss / 1048576), heapUsed: Math.round(mem.heapUsed / 1048576) },
       database: usage, bot: getBotStatus(),
       services: {
-        payments: hasEnv('YOUPI_API_URL') && hasEnv('YOUPI_MERCHANT_ID') && hasEnv('YOUPI_WEBHOOK_SECRET'),
+        payments: hasEnv('RAZORPAY_KEY_ID') && hasEnv('RAZORPAY_KEY_SECRET') && hasEnv('RAZORPAY_WEBHOOK_SECRET'),
         email: require('../utils/mailer').canSendMail(), telegramAlerts: hasEnv('BOT_TOKEN') && hasEnv('ADMIN_CHAT_ID'),
         webPush: hasEnv('VAPID_PUBLIC_KEY') && hasEnv('VAPID_PRIVATE_KEY'), adsense: hasEnv('ADSENSE_CLIENT')
       },
@@ -2251,14 +2251,14 @@ router.post('/boosts/:id/revoke', async (req, res) => {
   res.json({ success: true });
 });
 
-// ---------- REFUNDS (mark after the refund is done in the Cashfree dashboard) ----------
+// ---------- REFUNDS (mark after the refund is done in the Razorpay dashboard) ----------
 // Reverses what the order gave: preset access and creator earnings (earnings only count paid orders),
 // Pro time granted by that order, tip totals and boosts. Money is NOT sent back by this endpoint.
 router.post('/orders/:id/refund', async (req, res) => {
   if (!validObjectId(req.params.id) && !/^PH-[A-Z0-9-]{6,40}$/.test(String(req.params.id))) return res.status(400).json({ error: 'Invalid order ID' });
   const reference = String(req.body?.reference || '').trim().slice(0, 60);
   const reason = String(req.body?.reason || '').trim().slice(0, 300);
-  if (!/^[A-Za-z0-9\-_\/]{4,60}$/.test(reference)) return res.status(400).json({ error: 'Enter the refund reference from Cashfree (4–60 letters or numbers).' });
+  if (!/^[A-Za-z0-9\-_\/]{4,60}$/.test(reference)) return res.status(400).json({ error: 'Enter the refund reference from Razorpay (4–60 letters or numbers).' });
   if (reason.length < 3) return res.status(400).json({ error: 'Enter a reason for the refund.' });
   const pre = await Order.findById(String(req.params.id)).select('amount').lean();
   if (pre && require('../utils/permissions').refundNeedsSuper(pre.amount) && req.user?.adminRole !== 'super') {

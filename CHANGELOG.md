@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — Razorpay checkout and payment backend fixes
+- **Payments:** Razorpay is the only active gateway (presets, Pro plans, tips, boosts). Checkout signature and webhook signature are verified before any order is fulfilled.
+- **₹1 trial:** new `trial` plan (7 days, ₹1, env `PRO_TRIAL_DAYS` / `PRO_TRIAL_PRICE`), once per account.
+- **Retired gateways (Cashfree, PhonePe, YOUPI):** no new orders (HTTP 410). Their webhooks, status refresh and sweepers stay on so payments already in flight still complete.
+- **Fixes:** Order model accepts `trial` and `razorpay`; `/youpi/refresh` routes Razorpay orders correctly; verify never returns 500 after a captured payment.
+- **Razorpay refunds:** `refund.processed` webhook reverses a full refund (Pro time, preset earnings, tips, boosts, access). Partial refunds are only recorded.
+- **Coupons on Razorpay:** `/coupon/check` and checkout use the same rules as before (usage limits, one use per account, no coupon on tips, boosts or the trial).
+- **₹1 trial:** one per account and one per mobile number (stored as a keyed hash, key in `PHONE_HASH_KEY`). A second paid trial on the same number is held for a manual refund.
+- **Abandoned checkouts:** Razorpay orders unpaid after an hour are checked with Razorpay, then expired and their coupon use is released. A late payment still fulfils.
+- **Security:** preset upload resume no longer leaks other creators' file URLs (upload IDs are scoped to the uploader); owner cannot delete a preset with paid buyers; email change needs the current password and re-verification; `/users/:id/presets` reviews hide reviewer IDs; `/users/top` hides exact locations; admin password reset is Super-Admin only; support role can work support requests; user deletion keeps orders; password change keeps the current device signed in.
+- **Tests:** `razorpay:test` added to `npm test`; `security-check` allowlist includes the Razorpay webhook; `PAYMENT_PROVIDER` removed from `.env.example`.
+
 ## 3.26.2 — Fixes from Search Console, PageSpeed and ads testing
 - **Ads/promotions:** "Save ad" failed with "Too many fields" (form sends 11 fields, limit was 10). Limits raised, so ads can be created and show between presets.
 - **Search Console:** removed `bluetooth`/`interest-cohort` from Permissions-Policy (Googlebot reported "Unrecognized feature"); `robots.txt` now allows `/api/ads/feed`; `/index.html` 301-redirects to `/`.

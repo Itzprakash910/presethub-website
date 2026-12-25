@@ -44,6 +44,10 @@ services:
         sync: false
       - key: PAYOUT_AUTO_APPROVE_RUPEES
         value: "500"
+      - key: PRO_TRIAL_DAYS
+        value: "7"
+      - key: PRO_TRIAL_PRICE
+        value: "1"
       - key: PRO_PRICE_MONTHLY
         value: "49"
       - key: PRO_PRICE_QUARTERLY
@@ -88,8 +92,6 @@ services:
       - key: CASHFREE_API_VERSION
         value: 2025-01-01
       # PhonePe PG: sandbox = test payments only; switch PHONEPE_ENV to "production" with live credentials.
-      - key: PAYMENT_PROVIDER
-        value: ""
       - key: PHONEPE_ENV
         value: sandbox
       - key: PHONEPE_CLIENT_ID
@@ -109,6 +111,15 @@ services:
       - key: YOUPI_API_KEY
         sync: false
       - key: YOUPI_WEBHOOK_SECRET
+        sync: false
+      # Razorpay: the only active gateway. Keys: Razorpay Dashboard -> Account & Settings -> API Keys.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: PHONE_HASH_KEY
         sync: false
       - key: RESEND_API_KEY
         sync: false

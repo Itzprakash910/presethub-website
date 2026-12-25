@@ -389,6 +389,7 @@ router.put('/change-password', auth, validate(changePasswordValidation), async (
     user.password = await bcrypt.hash(req.body.newPassword, 12);
     user.sessionVersion = Number(user.sessionVersion || 0) + 1;
     await user.save();
+    setAuthCookie(res, signUserToken(user));
     res.json({ success: true, message: 'Password changed' });
   } catch (e) { res.status(500).json({ error: 'Failed' }); }
 });

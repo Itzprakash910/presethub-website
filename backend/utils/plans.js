@@ -3,6 +3,7 @@ const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 
 
 function getPlans() {
   return {
+    trial:     { id: 'trial',     label: 'Pro Trial (₹1)', days: Number(process.env.PRO_TRIAL_DAYS) || 7, price: num(process.env.PRO_TRIAL_PRICE, 1), badge: '₹1 trial' },
     monthly:   { id: 'monthly',   label: 'Pro Monthly',   days: 30,  price: num(process.env.PRO_PRICE_MONTHLY, 49),    badge: '' },
     quarterly: { id: 'quarterly', label: 'Pro 3 Months',  days: 90,  price: num(process.env.PRO_PRICE_QUARTERLY, 129), badge: 'Save 12%' },
     yearly:    { id: 'yearly',    label: 'Pro Yearly',    days: 365, price: num(process.env.PRO_PRICE_YEARLY, 399),    badge: 'Best value' }

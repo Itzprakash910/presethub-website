@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
@@ -50,6 +51,7 @@ router.put('/me', auth, async (req, res) => {
   const user = await User.findById(req.user.id);
   if (!user) return res.status(404).json({ error: 'User not found' });
 
+  let emailChanged = false;
   if (username && username !== user.username) {
     if (!/^[a-zA-Z0-9_]{3,30}$/.test(String(username).trim())) return res.status(400).json({ error: 'Invalid username' });
     if (await User.exists({ username: username.toLowerCase(), _id: { $ne: user._id } }))
@@ -58,10 +60,13 @@ router.put('/me', auth, async (req, res) => {
   }
   if (email && email !== user.email) {
     const normalizedEmail = String(email).trim().toLowerCase();
+    if (!(await bcrypt.compare(String(req.body.currentPassword || ''), user.password || ''))) return res.status(401).json({ error: 'Enter your current password to change your email.', code: 'PASSWORD_REQUIRED' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({ error: 'Invalid email' });
     if (await User.exists({ email: normalizedEmail, _id: { $ne: user._id } }))
       return res.status(409).json({ error: 'Email taken' });
     user.email = normalizedEmail;
+    if (require('../utils/emailVerification').enabled()) user.emailVerified = false;
+    emailChanged = true;
   }
   if (name) user.name = String(name).trim().slice(0, 50);
   if (bio !== undefined) user.bio = String(bio).trim().slice(0, 500);
@@ -69,6 +74,7 @@ router.put('/me', auth, async (req, res) => {
   if (socialLinks) user.socialLinks = { ...(user.socialLinks?.toObject?.() || {}), ...cleanSocialLinks(socialLinks) };
 
   await user.save();
+  if (emailChanged && user.emailVerified === false) require('../utils/emailVerification').sendVerification(user).catch(() => {});
   const safe = user.toObject();
   delete safe.password;
   safe.id = safe._id.toString();
@@ -130,7 +136,7 @@ router.get('/top', async (req, res) => {
   } else {
     pipeline.push({ $sort: { followers: -1, totalDownloads: -1, totalViews: -1, presetCount: -1 } });
   }
-  pipeline.push({ $limit: 10 });
+  pipeline.push({ $project: { location: 0 } }, { $limit: 10 });
   const top = await User.aggregate(pipeline);
   res.json(top.map(u => ({ ...u, tick: tickForFollowers(u.followers), isPro: isProUser(u), id: u._id.toString(), distanceKm: Number.isFinite(u.distanceKm) ? Math.round(u.distanceKm * 10) / 10 : null })));
 });
@@ -316,7 +322,7 @@ router.get('/:id/presets', async (req, res) => {
     downloads: p.downloads, avgRating: p.avgRating,
     previewImage: p.previewImage, views: p.views,
     likesCount: (p.likes || []).length, shares: p.shares,
-    reviews: (p.reviews || []).map(r => ({ ...r, id: r._id.toString() }))
+    reviews: (p.reviews || []).map(r => ({ id: r._id.toString(), userName: r.userName, rating: r.rating, comment: r.comment, createdAt: r.createdAt, helpful: r.helpful || 0 }))
   })));
 });
 

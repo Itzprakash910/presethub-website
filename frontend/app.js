@@ -793,7 +793,7 @@
         const code = String($('#cfCoupon').value || '').trim().toUpperCase();
         if (!code) { applied = ''; msg('', true); return; }
         try {
-          const r = await api('/payments/cashfree/coupon/check', { method: 'POST', body: JSON.stringify({ couponCode: code, kind: couponKind, presetId, plan }) });
+          const r = await api('/payments/razorpay/coupon/check', { method: 'POST', body: JSON.stringify({ couponCode: code, kind: couponKind, presetId, plan }) });
           applied = code;
           msg(`✓ ${code} applied: ₹${r.listRupees} → ₹${r.finalRupees} (you save ₹${r.discountRupees})`, true);
         } catch (e) { applied = ''; msg(e.message || 'Invalid coupon', false); }
@@ -802,7 +802,7 @@
         const code = couponKind ? String($('#cfCoupon')?.value || '').trim().toUpperCase() : '';
         if (code && code !== applied) {
           try {
-            await api('/payments/cashfree/coupon/check', { method: 'POST', body: JSON.stringify({ couponCode: code, kind: couponKind, presetId, plan }) });
+            await api('/payments/razorpay/coupon/check', { method: 'POST', body: JSON.stringify({ couponCode: code, kind: couponKind, presetId, plan }) });
             applied = code;
           } catch (e) { msg(e.message || 'Invalid coupon', false); return; }
         }
@@ -825,7 +825,48 @@
       <h2>${esc(title)}</h2>
       <p class="pro-note">Kripya intezaar karein. Page band na karein.</p></div>`);
   }
-  async function openYoupiCheckout(endpoint, body) {
+  async function openRazorpayCheckout(endpoint, body) {
+    const path = endpoint.replace('/payments/youpi/', '/payments/razorpay/');
+    const couponKind = endpoint.includes('create-order') ? 'preset' : (endpoint.includes('subscribe') && body?.plan !== 'trial' ? 'subscription' : '');
+    const needPhone = body?.plan === 'trial' && !state.user?.phone;
+    const payload = { ...(body || {}) };
+    if (couponKind || needPhone) {
+      const details = await askCheckoutDetails({ needPhone, couponKind, presetId: body?.presetId, plan: body?.plan });
+      if (!details) throw new Error('Payment cancelled.');
+      if (details.couponCode) payload.couponCode = details.couponCode;
+      if (details.phone) payload.customerPhone = details.phone;
+    }
+    const order = await api(path, { method: 'POST', body: JSON.stringify(payload) });
+    await loadRazorpaySdk();
+    return new Promise((resolve, reject) => {
+      const rzp = new window.Razorpay({
+        key: order.keyId, amount: order.amountPaise, currency: order.currency || 'INR', order_id: order.razorpayOrderId,
+        name: order.name || 'PresetHub', description: order.description || '', prefill: order.prefill || {}, theme: { color: '#7c5cff' },
+        handler: async (resp) => {
+          try {
+            const r = await api('/payments/razorpay/verify', { method: 'POST', body: JSON.stringify(resp) });
+            toast(r.status === 'paid' ? 'Payment successful!' : 'Payment received. Updating your account…', r.status === 'paid' ? 'success' : 'info');
+            resolve(r);
+            setTimeout(() => window.location.reload(), 1200);
+          } catch (e) { toast(e.message || 'Payment verification failed.', 'error'); reject(e); }
+        },
+        modal: { ondismiss: () => reject(new Error('Payment cancelled.')) }
+      });
+      rzp.open();
+    });
+  }
+  function loadRazorpaySdk() {
+    if (window.Razorpay) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Secure checkout did not load. Please try again.'));
+      document.head.appendChild(s);
+    });
+  }
+  async function openYoupiCheckout(endpoint, body) { return openRazorpayCheckout(endpoint, body); }
+  async function openLegacyCheckout(endpoint, body) {
     if (paymentStartInFlight) { toast('Checkout is already starting. Please wait a moment.', 'info'); return; }
     paymentStartInFlight = true;
     try {

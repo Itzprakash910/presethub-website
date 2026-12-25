@@ -174,7 +174,7 @@ router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, a
         const fileBase = path.basename(file.originalname, path.extname(file.originalname)).toLowerCase();
         const displayName = path.basename(file.originalname, path.extname(file.originalname))
           .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Untitled Preset';
-        const uploadId = `${batchId}:${i}`;
+        const uploadId = `${req.user.id}:${batchId}:${i}`;
 
         const existing = await Preset.findOne({ uploadId }).lean();
         if (existing) {
@@ -333,9 +333,10 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
     validateParsedUploads(req);
     const { name, description, category, tags, price } = req.body;
     const uploadId = String(req.body.uploadId || '').trim().slice(0, 100);
-    if (uploadId) {
-      const existing = await Preset.findOne({ uploadId }).lean();
-      if (existing) return res.status(200).json({ ...toPublicPreset(existing), fileUrl: existing.fileUrl, originalName: existing.originalName, resumed: true });
+    const scopedUploadId = uploadId ? `${req.user.id}:${uploadId}` : '';
+    if (scopedUploadId) {
+      const existing = await Preset.findOne({ uploadId: scopedUploadId, authorId: req.user.id }).lean();
+      if (existing) return res.status(200).json({ ...toPublicPreset(existing), resumed: true });
     }
     const user = await User.findById(req.user.id).select('name').lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
@@ -365,7 +366,7 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
       status: 'approved',
       size: file ? file.size : 0,
       originalName: file ? file.originalname : '',
-      uploadId: uploadId || undefined
+      uploadId: scopedUploadId || undefined
     });
 
     await createNotification(req.user.id, 'upload', `✅ Your preset “${preset.name}” is live now and visible on PresetHub.`, `/preset/${preset._id}/${slugify(preset.name)}/`, 'Preset published');
@@ -376,13 +377,13 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
       return res.status(400).json({ error: err.message });
     }
     if (err?.code === 11000 && req.body?.uploadId) {
-      const existing = await Preset.findOne({ uploadId: String(req.body.uploadId).trim().slice(0, 100) }).lean().catch(() => null);
+      const existing = await Preset.findOne({ uploadId: `${req.user.id}:${String(req.body.uploadId).trim().slice(0, 100)}`, authorId: req.user.id }).lean().catch(() => null);
       if (existing) {
         await Promise.all([
           fileStorageKey ? deleteFromMongo(fileStorageKey).catch(() => {}) : Promise.resolve(),
           previewStorageKey ? deleteFromMongo(previewStorageKey).catch(() => {}) : Promise.resolve()
         ]);
-        return res.status(200).json({ ...toPublicPreset(existing), fileUrl: existing.fileUrl, originalName: existing.originalName, resumed: true });
+        return res.status(200).json({ ...toPublicPreset(existing), resumed: true });
       }
     }
     if (err?.code === 11000) return res.status(409).json({ error: 'This upload was already processed.', code: 'DUPLICATE_KEY' });
@@ -548,6 +549,9 @@ router.delete('/:id', auth, async (req, res) => {
   if (preset.authorId.toString() !== req.user.id && req.user.role !== 'admin')
     return res.status(403).json({ error: 'Unauthorized' });
 
+  if (req.user.role !== 'admin' && await Order.exists({ presetId: preset._id, status: 'paid' })) {
+    return res.status(409).json({ error: 'This preset has paid buyers, so it cannot be deleted. Ask support to hide it instead.', code: 'HAS_BUYERS' });
+  }
   const keyFromUrl = url => {
     if (!url) return null;
     const match = String(url).match(/\/media\/([a-f0-9]{24})(?:$|\?)/i);
