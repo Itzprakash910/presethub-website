@@ -3,9 +3,12 @@
 const Module = require('module');
 const sentMail = [];
 let failNext = false;
+let resendResult = true;
+let resendCalls = 0;
 const fake = { createTransport: (opts) => { fake.opts = opts; return { sendMail: async (m) => { if (failNext) throw new Error('smtp down'); sentMail.push(m); } }; } };
 const origLoad = Module._load;
 Module._load = function (req, ...a) { return req === 'nodemailer' ? fake : origLoad.call(this, req, ...a); };
+global.fetch = async () => { resendCalls++; return { ok: resendResult, status: resendResult ? 200 : 503 }; };
 
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fail++; };
@@ -32,6 +35,13 @@ const clear = () => ['GMAIL_USER', 'GMAIL_APP_PASSWORD', 'RESEND_API_KEY', 'MAIL
   clear();
   process.env.RESEND_API_KEY = 'k'; process.env.MAIL_FROM = 'a@b.com';
   ok(m.mailProvider() === 'resend', 'Resend still works when Gmail is not set');
+  process.env.GMAIL_USER = 'shop@gmail.com'; process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+  failNext = true;
+  const callsBeforeFallback = resendCalls;
+  ok(await m.sendUserMail('user@x.com', 's', '<p>x</p>'), 'Gmail failure falls back to configured Resend');
+  ok(resendCalls === callsBeforeFallback + 1, 'Resend fallback is called exactly once');
+  resendResult = false;
+  ok(!(await m.sendUserMail('user@x.com', 's', '<p>x</p>')), 'failed Gmail and Resend delivery reports failure');
   console.log(fail ? `\n${fail} check(s) FAILED` : '\nAll mail checks passed.');
   process.exit(fail ? 1 : 0);
 })();

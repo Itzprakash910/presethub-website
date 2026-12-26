@@ -8,6 +8,7 @@ const Module = require('module');
 const rows = [];
 const sent = [];
 let mailAvailable = true;
+let budget = null;
 const q = r => ({ select: () => Promise.resolve(r), then: (a, b) => Promise.resolve(r).then(a, b) });
 const match = (d, f) => Object.entries(f).every(([k, v]) => {
   if (v && typeof v === 'object' && !(v instanceof Date)) {
@@ -26,8 +27,28 @@ const OtpChallenge = {
   findOneAndUpdate: (f, u) => { const d = rows.find(x => match(x, f)); if (d && u.$inc) for (const k in u.$inc) d[k] += u.$inc[k]; return q(d ? { ...d } : null); },
   deleteOne: async f => { const i = rows.findIndex(x => match(x, f)); if (i >= 0) rows.splice(i, 1); return { deletedCount: i >= 0 ? 1 : 0 }; }
 };
+const SiteSetting = {
+  findOneAndUpdate: async (f, u) => {
+    if (!budget || budget.key !== f.key) return null;
+    if (f['value.day'] && budget.value.day === f['value.day'] && budget.value.count < f['value.count'].$lt) {
+      budget.value.count++;
+      return budget;
+    }
+    if (f['value.day']?.$ne && budget.value.day !== f['value.day'].$ne) {
+      budget.value = { ...u.$set.value };
+      return budget;
+    }
+    return null;
+  },
+  exists: async f => budget?.key === f.key ? budget : null,
+  create: async doc => {
+    if (budget) throw new Error('duplicate key');
+    budget = doc;
+    return budget;
+  }
+};
 const stubs = {
-  [path.resolve(__dirname, '../models/index.js')]: { OtpChallenge },
+  [path.resolve(__dirname, '../models/index.js')]: { OtpChallenge, SiteSetting },
   [path.resolve(__dirname, '../utils/mailer.js')]: { canSendMail: () => mailAvailable, sendUserMail: async (to, subj, html) => { sent.push({ to, subj, html }); return true; } }
 };
 const origLoad = Module._load;
@@ -92,6 +113,15 @@ const lastCode = () => (sent[sent.length - 1].html.match(/>([A-Z2-9]{6})</) || [
   r = await otp.issue('e@f.com', 'login', { resendOnly: true });
   ok(!r.ok && r.reason === 'no_challenge', 'resend never creates a challenge for an arbitrary address');
 
+  budget = null;
+  process.env.OTP_DAILY_LIMIT = '1';
+  const sendsBeforeDailyLimit = sent.length;
+  ok((await otp.issue('daily1@example.com', 'login', {})).ok, 'daily budget allows sends below the configured limit');
+  r = await otp.issue('daily2@example.com', 'login', {});
+  ok(!r.ok && r.reason === 'daily_limit' && sent.length === sendsBeforeDailyLimit + 1, 'daily budget blocks additional OTP emails after the limit');
+  delete process.env.OTP_DAILY_LIMIT;
+
+  rows.length = 0;
   await otp.issue('g@h.com', 'login', {});
   rows[0].expiresAt = new Date(Date.now() - 1000);
   r = await otp.verify('g@h.com', 'login', lastCode());
