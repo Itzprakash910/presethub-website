@@ -1,8 +1,8 @@
-const STATIC_CACHE = 'presethub-static-v23';
+const STATIC_CACHE = 'presethub-static-v25';
 const API_CACHE = 'presethub-api-v8';
-const IMAGE_CACHE = 'presethub-images-v8';
+const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [
-  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.5', '/app.js?v=3.26.6', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.2', '/shayari/',
+  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.5', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.8', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.4', '/shayari/',
   '/privacy.html', '/terms.html', '/about.html', '/blog.html',
   '/creator-program.html', '/faq.html', '/contact.html',
   '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.2'
@@ -36,6 +36,22 @@ async function networkFirst(request, cacheName) {
   }
 }
 
+function staleWhileRevalidate(request, cacheName, event, requireImage = false) {
+  const update = fetch(request).then(async response => {
+    const contentType = response?.headers?.get('Content-Type') || '';
+    const cacheControl = response?.headers?.get('Cache-Control') || '';
+    const isImage = /^image\//i.test(contentType);
+    const isPrivate = /(?:^|,)\s*(?:private|no-store)\b/i.test(cacheControl);
+    if (response && (response.ok || response.type === 'opaque') && !isPrivate && (!requireImage || isImage)) {
+      const cache = await caches.open(cacheName);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  });
+  event.waitUntil(update.catch(() => {}));
+  return caches.open(cacheName).then(cache => cache.match(request)).then(cached => cached || update);
+}
+
 const PUBLIC_API_PREFIXES = ['/api/presets', '/api/texts', '/api/ads/', '/api/features/daily', '/api/features/leaderboard', '/api/users/top', '/api/collections/public/', '/api/comments/', '/api/reviews/'];
 const PUBLIC_PROFILE = /^\/api\/users\/[a-f0-9]{24}(\/presets)?\/?$/i;
 const PRIVATE_SUFFIX = /\/(file|download|bulk-download|share-stats)(\/|$)/;
@@ -63,7 +79,7 @@ self.addEventListener('fetch', e => {
 
   // Preview/poster assets must remain visible during temporary network loss.
   if (u.pathname.startsWith('/media/') || u.pathname.startsWith('/uploads/') || /\.(?:png|jpe?g|webp|gif|svg|ico)$/i.test(u.pathname)) {
-    e.respondWith(networkFirst(e.request, IMAGE_CACHE).catch(() => caches.match(e.request)));
+    e.respondWith(staleWhileRevalidate(e.request, IMAGE_CACHE, e, u.pathname.startsWith('/media/')).catch(() => caches.match(e.request)));
     return;
   }
 

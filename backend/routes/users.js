@@ -284,9 +284,12 @@ router.post('/notifications/read-all', auth, async (req, res) => {
 router.get('/:id/follow-status', auth, async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id))
     return res.status(400).json({ error: 'Invalid ID' });
-  const target = await User.findOne({ _id: req.params.id, status: 'active' }).select('followers').lean();
+  const target = await User.findOne({ _id: req.params.id, status: 'active' }).select('followers following').lean();
   if (!target) return res.status(404).json({ error: 'User not found' });
-  res.json({ following: (target.followers || []).some(id => id.toString() === req.user.id) });
+  res.json({
+    following: (target.followers || []).some(id => id.toString() === req.user.id),
+    followsViewer: (target.following || []).some(id => id.toString() === req.user.id)
+  });
 });
 
 router.get('/:id', async (req, res) => {
@@ -347,12 +350,15 @@ router.post('/:id/follow', auth, async (req, res, next) => {
       return res.json({ following: false, followersCount: fresh?.followers?.length || 0 });
     }
 
-    await Promise.all([
-      User.updateOne({ _id: target._id }, { $addToSet: { followers: current._id } }),
-      User.updateOne({ _id: current._id }, { $addToSet: { following: target._id } })
-    ]);
-    await createNotification(target._id, 'follow', `👋 ${current.name || current.username || 'Someone'} started following you! Open their profile to connect.`, `/profile/${current._id}`, 'New follower');
-    evaluateAchievements(target._id).catch(() => {});
+    const added = await User.updateOne(
+      { _id: target._id, followers: { $ne: current._id } },
+      { $addToSet: { followers: current._id } }
+    );
+    await User.updateOne({ _id: current._id }, { $addToSet: { following: target._id } });
+    if (added.modifiedCount > 0) {
+      await createNotification(target._id, 'follow', `👋 ${current.name || current.username || 'Someone'} started following you! Open their profile to connect.`, `/profile/${current._id}`, 'New follower');
+      evaluateAchievements(target._id).catch(() => {});
+    }
     const fresh = await User.findById(target._id).select('followers').lean();
     res.json({ following: true, followersCount: fresh?.followers?.length || 0 });
   } catch (e) { next(e); }

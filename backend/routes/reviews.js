@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const { Preset, User, Order, Download } = require('../models');
 const { body, validationResult } = require('express-validator');
 const { createNotification, evaluateAchievements } = require('../utils/notifications');
+const { notifyMentions } = require('../utils/mentions');
 
 const router = express.Router();
 
@@ -58,6 +59,7 @@ router.post('/:presetId', auth, [
       `/preset/${preset._id}`, 'New review');
     evaluateAchievements(preset.authorId).catch(() => {});
   }
+  await notifyMentions({ text: req.body.comment, authorId: req.user.id, link: `/preset/${preset._id}`, context: 'a preset review' });
 
   const review = preset.reviews[preset.reviews.length - 1];
   res.status(201).json({ ...review.toObject(), id: review._id.toString() });

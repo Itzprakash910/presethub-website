@@ -480,6 +480,7 @@ app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res
   try {
     const mongoose = require('mongoose');
     const { Preset, Order } = require('./models');
+    const { canDownloadPreset } = require('./utils/presetAccess');
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end();
     const db = mongoose.connection.db;
     if (!db) return res.status(503).json({ error: 'Database unavailable' });
@@ -501,12 +502,13 @@ app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res
         const preset = await Preset.findOne({ $or: [{ fileUrl: mediaUrl }, { fileUrl: { $regex: `${id.toString()}$` } }] })
           .select('_id authorId price status fileUrl originalName').lean();
         if (!preset || preset.status !== 'approved') return res.status(404).end();
-        const isOwner = req.user && String(preset.authorId) === String(req.user.id);
-        const isAdmin = req.user?.role === 'admin';
-        if (!isOwner && !isAdmin && Number(preset.price || 0) > 0) {
-          if (!req.user) return res.status(401).json({ error: 'Authentication required' });
-          const paid = await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' });
-          if (!paid) return res.status(403).json({ error: 'Purchase required' });
+        let hasPaidOrder = false;
+        if (req.user && Number(preset.price || 0) > 0 &&
+            String(preset.authorId) !== String(req.user.id) && req.user.role !== 'admin') {
+          hasPaidOrder = Boolean(await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' }));
+        }
+        if (!canDownloadPreset({ preset, userId: req.user?.id, userRole: req.user?.role, hasPaidOrder })) {
+          return req.user ? res.status(403).json({ error: 'Purchase required' }) : res.status(401).json({ error: 'Authentication required' });
         }
       }
       res.setHeader('Content-Type', kind === 'preset' ? 'application/octet-stream' : (contentType.startsWith('image/') ? contentType : 'application/octet-stream'));
@@ -533,12 +535,13 @@ app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res
         $or: [{ fileUrl: mediaUrl }, { fileUrl: { $regex: `${id.toString()}$` } }]
       }).select('_id authorId price status fileUrl originalName').lean();
       if (!preset || preset.status !== 'approved') return res.status(404).end();
-      const isOwner = req.user && String(preset.authorId) === String(req.user.id);
-      const isAdmin = req.user?.role === 'admin';
-      if (!isOwner && !isAdmin && Number(preset.price || 0) > 0) {
-        if (!req.user) return res.status(401).json({ error: 'Authentication required' });
-        const paid = await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' });
-        if (!paid) return res.status(403).json({ error: 'Purchase required' });
+      let hasPaidOrder = false;
+      if (req.user && Number(preset.price || 0) > 0 &&
+          String(preset.authorId) !== String(req.user.id) && req.user.role !== 'admin') {
+        hasPaidOrder = Boolean(await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' }));
+      }
+      if (!canDownloadPreset({ preset, userId: req.user?.id, userRole: req.user?.role, hasPaidOrder })) {
+        return req.user ? res.status(403).json({ error: 'Purchase required' }) : res.status(401).json({ error: 'Authentication required' });
       }
     }
 

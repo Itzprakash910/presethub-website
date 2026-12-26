@@ -38,7 +38,7 @@ async function createNotification(userId, type, message, link, title='PresetHub'
   const safeLink = safeNotificationLink(link);
   const notification = { type: String(type || 'system').slice(0, 60), message: String(message || '').slice(0, 500), link: safeLink, read: false, tick: String(extra.tick || ''), createdAt: new Date() };
   const result = await User.updateOne(
-    { _id: userId, notifications: { $not: { $elemMatch: { message, type, read: false } } } },
+    { _id: userId, notifications: { $not: { $elemMatch: { message: notification.message, type: notification.type, link: safeLink, read: false } } } },
     { $push: { notifications: { $each: [notification], $slice: -200 } } }
   );
   if (result.modifiedCount > 0) {

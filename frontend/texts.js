@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const API = `${location.origin}/api/texts`;
+  const getRequester = window.PresetHubRequestUtils?.requester;
   const CATS = {
     'sad': 'Sad Shayari', 'true-lines': 'True Lines', 'love': 'Love Shayari', 'attitude': 'Attitude', 'motivation': 'Motivation',
     'friendship': 'Dosti', 'life': 'Life Quotes', 'good-morning': 'Good Morning', 'good-night': 'Good Night', 'funny': 'Funny',
@@ -22,7 +23,12 @@
     const headers = new Headers(opts.headers || {});
     if (opts.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     if (method !== 'GET') { const c = csrf(); if (c) headers.set('X-CSRF-Token', c); }
-    const res = await fetch(path.startsWith('http') ? path : `${API}${path}`, { ...opts, headers, credentials: 'same-origin' });
+    const url = path.startsWith('http') ? path : `${API}${path}`;
+    const fetchRequest = () => fetch(url, { ...opts, headers, credentials: 'same-origin' });
+    const requestKey = `${new URL(url, location.href).href}\n${headers.get('Authorization') || ''}`;
+    const res = method === 'GET' && getRequester
+      ? await getRequester.request(method, requestKey, fetchRequest)
+      : await fetchRequest();
     let data = {}; try { data = await res.json(); } catch (_) {}
     if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
     return data;

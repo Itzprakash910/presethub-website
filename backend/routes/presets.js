@@ -10,9 +10,11 @@ const { uploadToMongo, deleteFromMongo, getStoredFileStream } = require('../conf
 const jwt = require('jsonwebtoken');
 const { validate, presetValidation } = require('../utils/validators');
 const { createNotification, evaluateAchievements } = require('../utils/notifications');
+const { notifyMentions } = require('../utils/mentions');
 const { checkPresetViral } = require('../utils/viral');
 const { isProUser } = require('../utils/plans');
 const { uploadLimiter, bulkLimiter } = require('../utils/security');
+const { canDownloadPreset } = require('../utils/presetAccess');
 
 const { seenRecently } = require('../utils/dedupe');
 const SHARE_PLATFORMS = new Set(['whatsapp', 'telegram', 'facebook', 'twitter', 'x', 'instagram', 'linkedin', 'pinterest', 'reddit', 'email', 'sms', 'copy', 'native', 'link', 'menu', 'unknown', 'other']);
@@ -370,6 +372,7 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
     });
 
     await createNotification(req.user.id, 'upload', `✅ Your preset “${preset.name}” is live now and visible on PresetHub.`, `/preset/${preset._id}/${slugify(preset.name)}/`, 'Preset published');
+    await notifyMentions({ text: `${preset.name}\n${preset.description || ''}`, authorId: req.user.id, link: `/preset/${preset._id}/${slugify(preset.name)}/`, context: 'a preset description' });
     res.status(201).json({ ...toPublicPreset(preset.toObject()), fileUrl: preset.fileUrl, originalName: preset.originalName, published: true });
   } catch (err) {
     console.error('Upload error:', err);
@@ -399,13 +402,13 @@ router.post('/:id/download', optionalAuth, async (req, res) => {
   const preset = await Preset.findOne({ _id: req.params.id, status: 'approved' });
   if (!preset) return res.status(404).json({ error: 'Preset not found' });
 
-  if (preset.price > 0) {
+  let hasPaidOrder = false;
+  if (req.user && Number(preset.price || 0) > 0 && preset.authorId.toString() !== req.user.id && req.user.role !== 'admin') {
+    hasPaidOrder = Boolean(await Order.exists({ presetId: preset._id, userId: req.user.id, status: 'paid' }));
+  }
+  if (!canDownloadPreset({ preset, userId: req.user?.id, userRole: req.user?.role, hasPaidOrder })) {
     if (!req.user) return res.status(401).json({ error: 'Please log in to purchase or download paid presets' });
-    // Paid presets always require a purchase (Pro does not bypass it; /:id/file enforces the same rule).
-    if (preset.authorId.toString() !== req.user.id) {
-      const paid = await Order.findOne({ presetId: preset._id, userId: req.user.id, status: 'paid' });
-      if (!paid) return res.status(403).json({ error: 'Please purchase this preset first' });
-    }
+    return res.status(403).json({ error: 'Please purchase this preset first' });
   }
 
   if (!preset.fileUrl) return res.status(404).json({ error: 'Preset file missing' });
@@ -452,19 +455,21 @@ router.get('/:id/file', async (req, res, next) => {
     const preset = await Preset.findOne({ _id: req.params.id, status: 'approved' }).lean();
     if (!preset || !preset.fileUrl) return res.status(404).end();
 
+    let ticketUser = null;
     if (payload.userId) {
       if (!mongoose.Types.ObjectId.isValid(payload.userId)) return res.status(403).end();
-      const ticketUser = await User.findById(payload.userId).select('status sessionVersion').lean();
+      ticketUser = await User.findById(payload.userId).select('status sessionVersion role').lean();
       if (!ticketUser || ticketUser.status === 'blocked' || ticketUser.status === 'deactivated') return res.status(403).end();
       if (Number.isInteger(payload.ver) && Number(payload.ver) !== Number(ticketUser.sessionVersion || 0)) return res.status(403).end();
     }
 
-    if (Number(preset.price || 0) > 0) {
-      if (!payload.userId) return res.status(401).end();
-      if (String(preset.authorId) !== String(payload.userId)) {
-        const paid = await Order.exists({ presetId: preset._id, userId: payload.userId, status: 'paid' });
-        if (!paid) return res.status(403).end();
-      }
+    let hasPaidOrder = false;
+    if (payload.userId && Number(preset.price || 0) > 0 &&
+        String(preset.authorId) !== String(payload.userId) && ticketUser.role !== 'admin') {
+      hasPaidOrder = Boolean(await Order.exists({ presetId: preset._id, userId: payload.userId, status: 'paid' }));
+    }
+    if (!canDownloadPreset({ preset, userId: payload.userId, userRole: ticketUser?.role, hasPaidOrder })) {
+      return payload.userId ? res.status(403).end() : res.status(401).end();
     }
 
     const stored = await getStoredFileStream(preset.fileUrl, preset.fileStorageKey, safeFilename(preset.originalName || `${slugify(preset.name)}.xmp`));
@@ -489,7 +494,7 @@ router.post('/bulk-download', auth, bulkLimiter, async (req, res) => {
   const validIds = ids.filter(id => mongoose.Types.ObjectId.isValid(id));
   if (!validIds.length) return res.status(400).json({ error: 'No valid preset IDs' });
   const presets = await Preset.find({ _id: { $in: validIds }, status: 'approved' }).lean();
-  const paidIds = presets.filter(p => Number(p.price || 0) > 0 && p.authorId.toString() !== req.user.id).map(p => p._id);
+  const paidIds = presets.filter(p => !canDownloadPreset({ preset: p, userId: req.user.id, userRole: req.user.role })).map(p => p._id);
   let paid = [];
   if (paidIds.length) paid = await Order.find({ userId: req.user.id, presetId: { $in: paidIds }, status: 'paid' }).select('presetId').lean();
   const owned = new Set(paid.map(o => o.presetId.toString()));
@@ -498,8 +503,7 @@ router.post('/bulk-download', auth, bulkLimiter, async (req, res) => {
   const downloadUser = await User.findById(req.user.id).select('sessionVersion').lean();
   const sessionVersion = Number(downloadUser?.sessionVersion || 0);
   for (const p of presets) {
-    const requiresPayment = Number(p.price || 0) > 0 && p.authorId.toString() !== req.user.id;
-    if (requiresPayment && !owned.has(p._id.toString())) {
+    if (!canDownloadPreset({ preset: p, userId: req.user.id, userRole: req.user.role, hasPaidOrder: owned.has(p._id.toString()) })) {
       skipped.push({ id: p._id.toString(), name: p.name, reason: 'Purchase required' });
       continue;
     }
@@ -608,6 +612,9 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
       newPreviewUrl = preset.previewImage;
     }
     await preset.save();
+    if (description !== undefined) {
+      await notifyMentions({ text: `${preset.name}\n${preset.description || ''}`, authorId: req.user.id, link: `/preset/${preset._id}/${slugify(preset.name)}/`, context: 'a preset description' });
+    }
     if (file && oldFileUrl && oldFileUrl !== preset.fileUrl) await deleteFromMongo(oldFileUrl).catch(() => {});
     if (preview && oldPreviewUrl && oldPreviewUrl !== preset.previewImage) await deleteFromMongo(oldPreviewUrl).catch(() => {});
     res.json({ ...toPublicPreset(preset.toObject()), fileUrl: preset.fileUrl, originalName: preset.originalName });

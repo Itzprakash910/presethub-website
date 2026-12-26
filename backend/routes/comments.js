@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const { Comment, Preset, User } = require('../models');
 const { createNotification, evaluateAchievements } = require('../utils/notifications');
+const { notifyMentions } = require('../utils/mentions');
 const { checkPresetViral } = require('../utils/viral');
 
 const router = express.Router();
@@ -30,6 +31,7 @@ router.post('/:presetId', auth, async (req, res, next) => {
       if (!parent) return res.status(400).json({ error: 'Invalid parent comment' });
     }
     const comment = await Comment.create({ presetId: preset._id, userId: user._id, userName: user.name || user.username || 'User', text, parentId });
+    await notifyMentions({ text, authorId: user._id, link: `/preset/${preset._id}`, context: 'a preset comment' });
     if (preset.authorId.toString() !== req.user.id) {
       await createNotification(preset.authorId, 'comment', `💬 ${user.name || user.username || 'Someone'} commented on “${preset.name}”.`, `/preset/${preset._id}`, 'New comment');
       evaluateAchievements(preset.authorId).catch(() => {});

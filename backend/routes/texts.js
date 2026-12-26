@@ -8,6 +8,7 @@ const auth = require('../middleware/auth');
 const { optionalAuth } = auth;
 const { TextPost, User, Comment, TEXT_CATEGORIES } = require('../models');
 const { createNotification } = require('../utils/notifications');
+const { notifyMentions } = require('../utils/mentions');
 const { tickForFollowers } = require('../utils/tick');
 const { isProUser } = require('../utils/plans');
 const { checkTextViral } = require('../utils/viral');
@@ -107,6 +108,7 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
     title, text, category, language, tags: cleanTags(req.body?.tags), slug: slugify(title || text.split('\n')[0], category),
     author: user.name || user.username || 'User', authorId: user._id
   });
+  await notifyMentions({ text: `${title}\n${text}`, authorId: user._id, link: `/shayari/${post._id}/`, context: 'a text post' });
 
   // Tell followers (with the creator's follower tick) — capped to keep the request fast.
   const tick = tickForFollowers(user.followers?.length);
@@ -134,6 +136,9 @@ router.put('/:id', auth, async (req, res) => {
   if (req.body.tags !== undefined) post.tags = cleanTags(req.body.tags);
   post.slug = slugify(post.title || post.text.split('\n')[0], post.category);
   await post.save();
+  if (req.body.text !== undefined || req.body.title !== undefined) {
+    await notifyMentions({ text: `${post.title || ''}\n${post.text}`, authorId: req.user.id, link: `/shayari/${post._id}/`, context: 'a text post' });
+  }
   const authors = await authorMap([post]);
   res.json(serialize(post.toObject(), authors, req.user.id));
 });
@@ -214,6 +219,7 @@ router.post('/:id/comments', auth, async (req, res) => {
   if (parentId && !(await Comment.exists({ _id: parentId, textId: post._id }))) return res.status(400).json({ error: 'Invalid parent comment' });
   const c = await Comment.create({ textId: post._id, userId: user._id, userName: user.name || user.username || 'User', text, parentId });
   await TextPost.updateOne({ _id: post._id }, { $inc: { commentsCount: 1 } });
+  await notifyMentions({ text, authorId: user._id, link: `/shayari/${post._id}/`, context: 'a text comment' });
   if (String(post.authorId) !== req.user.id) {
     createNotification(post.authorId, 'comment', `💬 ${user.name || user.username} commented on your text “${(post.title || post.text).slice(0, 40)}”.`, `/shayari/${post._id}/`, 'New comment').catch(() => {});
   }

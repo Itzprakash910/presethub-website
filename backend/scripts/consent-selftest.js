@@ -23,6 +23,7 @@ function browser(initial = {}, opts = {}) {
     addEventListener: (t, f) => { listeners['doc:' + t] = f; }
   };
   const win = {
+    PresetHubAdsConfig: { client: 'ca-pub-3554311294133493' },
     crypto: { getRandomValues: b => { for (let i = 0; i < b.length; i++) b[i] = (i * 37 + 11) & 255; return b; } },
     addEventListener: (t, f) => { listeners[t] = f; }, dispatchEvent: e => { events.push(e); (listeners[e.type] || (() => {}))(e); },
     CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o && o.detail; } }

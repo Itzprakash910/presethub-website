@@ -40,6 +40,7 @@
   const safeExternal = v => /^(https?:\/\/|mailto:)/i.test(String(v || '')) ? String(v) : '#';
   const fallbackPreview = `${location.origin}/assets/images/og-image.png`;
   const fallbackLogo = `${location.origin}/assets/images/presethub-p-logo.jpg`;
+  const getRequester = window.PresetHubRequestUtils?.requester;
   const assetUrl = v => {
     const x = String(v || '').trim();
     if (!x) return fallbackPreview;
@@ -258,7 +259,11 @@
         const csrf = csrfToken();
         if (csrf) headers.set('X-CSRF-Token', csrf);
       }
-      const res = await fetch(`${API}${path}`, { ...options, headers, credentials: 'same-origin' });
+      const fetchRequest = () => fetch(`${API}${path}`, { ...options, headers, credentials: 'same-origin' });
+      const requestKey = `${new URL(`${API}${path}`, location.href).href}\n${headers.get('Authorization') || ''}`;
+      const res = method === 'GET' && getRequester
+        ? await getRequester.request(method, requestKey, fetchRequest)
+        : await fetchRequest();
       let data = {};
       try { data = await res.json(); } catch (_) {}
       if (res.status === 401) {
@@ -651,14 +656,20 @@
   function scrollCreators(direction) { const el=$('#creators'); if(el) el.scrollBy({left:direction*Math.max(240,el.clientWidth*.78),behavior:'smooth'}); }
 
   // ============ SHOW PRESET MODAL ============
-  async function showPreset(id) {
+  async function showPreset(id, routeRequest = null) {
     try {
       const p = await api(`/presets/${encodeURIComponent(id)}`);
       state.currentPreset = p;
-      let reviews = [];
-      let comments = [];
-      try { reviews = await api(`/reviews/${encodeURIComponent(id)}`); } catch (_) {}
-      try { comments = await api(`/comments/${encodeURIComponent(id)}`); } catch (_) {}
+      const [reviewsResult, commentsResult] = await Promise.allSettled([
+        api(`/reviews/${encodeURIComponent(id)}`),
+        api(`/comments/${encodeURIComponent(id)}`)
+      ]);
+      const reviews = reviewsResult.status === 'fulfilled' ? reviewsResult.value : [];
+      const comments = commentsResult.status === 'fulfilled' ? commentsResult.value : [];
+      if (routeRequest !== null && routeRequest !== state.routeRequestId) return;
+      if (routeDetails()?.type === 'preset' && routeDetails()?.id === String(p.id)) {
+        history.replaceState(history.state, '', `${presetUrl(p)}${location.search}${location.hash}`);
+      }
       
       const image = `<div class="preview-frame">${imgTag(p.previewImage, `${p.name} preset preview`, 'preset-detail-image')}<div class="preview-badge"><i class="fas fa-image"></i> Preview</div></div>`;
       
@@ -727,6 +738,47 @@
       try { await api(`/presets/${encodeURIComponent(id)}/view`, { method: 'POST' }); } catch (_) {}
     } catch (e) { toast(e.message, 'error'); }
   }
+
+  function routeDetails() {
+    const preset = location.pathname.match(/^\/preset\/([a-f0-9]{24})(?:\/[^/]*)?\/?$/i);
+    if (preset) return { type: 'preset', id: preset[1] };
+    const profile = location.pathname.match(/^\/profile\/([a-f0-9]{24})(?:\/[^/]*)?\/?$/i);
+    return profile ? { type: 'profile', id: profile[1] } : null;
+  }
+
+  function renderRoute(route) {
+    const requestId = state.routeRequestId = (state.routeRequestId || 0) + 1;
+    if (route.type === 'preset') showPreset(route.id, requestId);
+    else if (route.type === 'profile') showProfile(route.id, requestId);
+  }
+
+  function openRoute(route, { push = true, scroll = true } = {}) {
+    if (push) {
+      history.replaceState({ ...(history.state || {}), phApp: true, scrollY: window.scrollY }, '', location.href);
+      const path = route.type === 'preset'
+        ? `/preset/${encodeURIComponent(route.id)}/${slug(route.slug || 'preset')}/`
+        : `/profile/${encodeURIComponent(route.id)}/${slug(route.slug || 'creator')}/`;
+      history.pushState({ phApp: true, phAppRoute: true, scrollY: 0 }, '', `${path}${route.search || ''}${route.hash || ''}`);
+    }
+    if (scroll) window.scrollTo(0, 0);
+    renderRoute(route);
+  }
+
+  function syncRouteFromLocation() {
+    const route = routeDetails();
+    if (route) renderRoute(route);
+    else if (history.state?.phApp) {
+      state.routeRequestId = (state.routeRequestId || 0) + 1;
+      closeModal();
+      state.currentPreset = null;
+    } else {
+      return;
+    }
+    const y = Number(history.state?.scrollY || 0);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }
+
+  window.addEventListener('popstate', syncRouteFromLocation);
 
   // ============ DOWNLOAD (SECURE MONGODB STORAGE) ============
   function downloadOverlay(name='Preset') {
@@ -1103,13 +1155,21 @@
     } catch (e) { if (e?.name !== 'AbortError') toast(e.message || 'Unable to share profile', 'error'); }
   }
 
-  async function showProfile(id) {
+  async function showProfile(id, routeRequest = null) {
     try {
       const u = await api(`/users/${encodeURIComponent(id)}`);
       const presets = await api(`/users/${encodeURIComponent(id)}/presets`);
-      let following = false;
+      let following = false, followsViewer = false;
       if (state.user && state.user.id !== u.id) {
-        try { following = (await api(`/users/${encodeURIComponent(id)}/follow-status`)).following; } catch (_) {}
+        try {
+          const status = await api(`/users/${encodeURIComponent(id)}/follow-status`);
+          following = status.following;
+          followsViewer = status.followsViewer;
+        } catch (_) {}
+      }
+      if (routeRequest !== null && routeRequest !== state.routeRequestId) return;
+      if (routeDetails()?.type === 'profile' && routeDetails()?.id === String(u.id)) {
+        history.replaceState(history.state, '', `${profileUrl(u)}${location.search}${location.hash}`);
       }
       const socialMap = { instagram:'fa-instagram', youtube:'fa-youtube', twitter:'fa-x-twitter', website:'fa-globe' };
       openModal(`
@@ -1118,7 +1178,7 @@
           <div class="profile-head profile-head-pro">
             <div class="profile-avatar">${u.avatar ? imgTag(u.avatar, `${u.name || 'Creator'} avatar`, '', 320) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
             <div class="profile-main"><span class="eyebrow">CREATOR PROFILE</span><h2>${esc(u.name || u.username || 'Creator')}</h2><p class="profile-handle">@${esc(u.username || 'creator')}</p><p class="profile-bio">${esc(u.bio || 'Preset creator on PresetHub.')}</p></div>
-            <div class="profile-actions">${state.user && state.user.id !== u.id ? `<button class="btn btn-primary" data-action="follow" data-id="${esc(u.id)}"><i class="fas fa-user-plus"></i> ${following ? 'Following' : 'Follow'}</button>${following ? `<button class="btn btn-message profile-message-btn" data-action="chat" data-id="${esc(u.id)}"><i class="fas fa-message" aria-hidden="true"></i><span>Message</span></button>` : ''}` : `<button class="btn btn-outline" data-action="edit-profile"><i class="fas fa-pen"></i> Edit profile</button>`}</div>
+            <div class="profile-actions">${state.user ? state.user.id !== u.id ? `<button class="btn btn-primary" data-action="follow" data-id="${esc(u.id)}"><i class="fas fa-user-plus"></i> ${following ? 'Following' : followsViewer ? 'Follow back' : 'Follow'}</button>${following ? `<button class="btn btn-message profile-message-btn" data-action="chat" data-id="${esc(u.id)}"><i class="fas fa-message" aria-hidden="true"></i><span>Message</span></button>` : ''}` : `<button class="btn btn-outline" data-action="edit-profile"><i class="fas fa-pen"></i> Edit profile</button>` : `<button class="btn btn-outline" data-action="login"><i class="fas fa-right-to-bracket"></i> Log in to follow</button>`}</div>
           </div>
           <div class="profile-stats"><b>${u.totalPresets || 0}<span>Presets</span></b><b>${u.totalDownloads || 0}<span>Downloads</span></b><b>${u.followers || 0}<span>Followers</span></b><b>${u.following || 0}<span>Following</span></b></div>
           <div class="achievement-row">${(u.achievements || []).map(a => `<span class="achievement-badge" title="${esc(a.label || 'Achievement')}"><i class="fas ${esc(a.icon || 'fa-check')}"></i><b>${esc(a.label || 'Achievement')}</b><small>Verified achievement</small></span>`).join('') || '<span class="muted">Achievements unlock as your community and preset engagement grows.</span>'}</div>
@@ -1760,7 +1820,7 @@
     try { history.pushState({ presetHubExitGuard: true }, '', location.href); } catch (_) { exitGuardArmed = false; }
   }
   window.addEventListener('popstate', () => {
-    if (!exitGuardArmed || allowExitNavigation || !isHomePage()) return;
+    if (!exitGuardArmed || allowExitNavigation || !isHomePage() || history.state?.phApp) return;
     if ($('#overlay')?.classList.contains('active')) return; // Back closes an open modal first, never exits
     try { history.pushState({ presetHubExitGuard: true }, '', location.href); } catch (_) {}
     requestExit(null);
@@ -1768,6 +1828,23 @@
 
   // ============ GLOBAL CLICK HANDLER ============
   document.addEventListener('click', async e => {
+    const link = e.target.closest('a[href]');
+    if (link && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey &&
+        (!link.target || link.target === '_self') && !link.hasAttribute('download')) {
+      const url = new URL(link.href, location.href);
+      if (url.origin === location.origin) {
+        const preset = url.pathname.match(/^\/preset\/([a-f0-9]{24})(?:\/([^/]*))?\/?$/i);
+        const profile = url.pathname.match(/^\/profile\/([a-f0-9]{24})(?:\/([^/]*))?\/?$/i);
+        if (preset || profile) {
+          e.preventDefault();
+          openRoute(preset
+            ? { type: 'preset', id: preset[1], slug: preset[2], search: url.search, hash: url.hash }
+            : { type: 'profile', id: profile[1], slug: profile[2], search: url.search, hash: url.hash });
+          return;
+        }
+      }
+    }
+
     if (e.target.dataset.uploadTab) {
       const tab = e.target.dataset.uploadTab;
       document.querySelectorAll('.upload-tab').forEach(t => t.classList.toggle('active', t.dataset.uploadTab === tab));
@@ -1800,7 +1877,11 @@
     if (!el) return;
     const action = el.dataset.action;
 
-    if (action === 'close') { closeModal(); return; }
+    if (action === 'close') {
+      if (history.state?.phAppRoute) history.back();
+      else closeModal();
+      return;
+    }
     if (action === 'login') { openAuth('login'); return; }
     if (action === 'signup') { openAuth('signup'); return; }
     if (action === 'account') { openAccount(); return; }
@@ -1822,7 +1903,7 @@
     if (action === 'downloads') { showDownloads(); return; }
     if (action === 'notifications') { showNotifications(); return; }
     if (action === 'enable-notifications') { requestNotificationPermission(); return; }
-    if (action === 'open-notification') { const nid=el.dataset.notificationId; if(nid) api(`/users/notifications/read/${encodeURIComponent(nid)}`, {method:'POST'}).catch(()=>{}); const link=el.dataset.link||'/'; closeModal(); if(link.startsWith('/')) { if(link.startsWith('/profile/')) showProfile(link.split('/')[2]); else if(link.startsWith('/preset/')) showPreset(link.split('/')[2]); else if(link==='/'||link.startsWith('/?')) location.href=link; else requestExit(link); } return; }
+    if (action === 'open-notification') { const nid=el.dataset.notificationId; if(nid) api(`/users/notifications/read/${encodeURIComponent(nid)}`, {method:'POST'}).catch(()=>{}); const link=el.dataset.link||'/'; closeModal(); if(link.startsWith('/')) { const url=new URL(link,location.origin); const route=url.pathname.match(/^\/(profile|preset)\/([a-f0-9]{24})(?:\/([^/]*))?\/?$/i); if(route) openRoute({type:route[1].toLowerCase(),id:route[2],slug:route[3]}); else if(link==='/'||link.startsWith('/?')) location.href=link; else requestExit(link); } return; }
     if (action === 'read-notifications') {
       if (requireAuth()) {
         await api('/users/notifications/read-all', { method: 'POST' });
@@ -1830,7 +1911,7 @@
       }
       return;
     }
-    if (action === 'my-profile') { showProfile(state.user.id); return; }
+    if (action === 'my-profile') { openRoute({ type: 'profile', id: state.user.id, slug: 'creator' }); return; }
     if (action === 'edit-profile') { editProfileModal(); return; }
     if (action === 'change-password') { changePasswordModal(); return; }
     if (action === 'resend-verification') { api('/auth/resend-verification', { method: 'POST', body: '{}' }).then(r => toast(r.alreadyVerified ? 'Your email is already verified.' : 'Verification email sent. Please check your inbox (and spam).')).catch(err => toast(err.message, 'error')); return; }
@@ -1851,7 +1932,7 @@
     if (action === 'clear-selection') { state.selected.clear(); $$('#presetGrid input[data-action=\"select-preset\"]').forEach(x => x.checked = false); updateSelectionUI(); return; }
     if (action === 'comment-like') { likeComment(el.dataset.preset, el.dataset.comment); return; }
     if (action === 'reply-comment') { const f=$('#commentForm'); if(f){ const h=f.querySelector('input[name=parentId]'); if(h) h.value=el.dataset.comment||''; const r=$('#replyingTo'); if(r) r.textContent='Replying to this comment'; f.querySelector('textarea')?.focus(); } return; }
-    if (action === 'view-preset') { showPreset(el.dataset.id); return; }
+    if (action === 'view-preset') { openRoute({ type: 'preset', id: el.dataset.id, slug: 'preset' }); return; }
     if (action === 'download') { downloadPreset(el.dataset.id); return; }
     if (action === 'like') { likePreset(el.dataset.id); return; }
     if (action === 'share') { sharePreset(el.dataset.id); return; }
@@ -1872,10 +1953,10 @@
       else { try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch (_) { toast('Unable to copy invite link','error'); } }
       return;
     }
-    if (action === 'download-profile') { closeModal(); showProfile(el.dataset.id); return; }
+    if (action === 'download-profile') { closeModal(); openRoute({ type: 'profile', id: el.dataset.id, slug: 'creator' }); return; }
     if (action === 'profile-wishlist') { showWishlist(); return; }
     if (action === 'copy-link') { try { await navigator.clipboard.writeText(el.dataset.link); toast('Profile link copied'); } catch (_) { toast('Unable to copy link','error'); } return; }
-    if (action === 'profile') { showProfile(el.dataset.id); return; }
+    if (action === 'profile') { openRoute({ type: 'profile', id: el.dataset.id, slug: 'creator' }); return; }
     if (action === 'follow') { follow(el.dataset.id); return; }
     if (action === 'creator-prev') { scrollCreators(-1); return; }
     if (action === 'creator-next') { scrollCreators(1); return; }
