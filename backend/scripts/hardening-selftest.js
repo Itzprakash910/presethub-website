@@ -6,6 +6,10 @@ const alerts = [];
 const User = { updateOne: async (f, u) => {
   const d = users.find(x => (f._id ? x._id === f._id : f.emailVerifyHash === x.emailVerifyHash && x.emailVerifyExpires > f.emailVerifyExpires.$gt));
   if (!d) return { modifiedCount: 0 }; Object.assign(d, u.$set); return { modifiedCount: 1 }; } };
+User.findOneAndUpdate = (f, u) => ({ select: () => ({ lean: async () => {
+  const d = users.find(x => x.emailVerifyHash && x.emailVerifyHash === f.emailVerifyHash && x.emailVerifyExpires > new Date());
+  if (!d) return null; Object.assign(d, u.$set || {}); return { _id: d._id };
+} }) });
 const mocks = { '../models': new Proxy({ User }, { get: (t, k) => t[k] || mk() }), './alerts': { securityAlert: (r, m) => alerts.push(m) }, '../utils/alerts': { securityAlert: (r, m) => alerts.push(m) } };
 const sent = []; global.fetch = async (url, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; };
 const orig = Module._load; Module._load = function (r, p, ...a) { if (mocks[r]) return mocks[r]; try { return orig.call(this, r, p, ...a); } catch (e) { if (r.startsWith('.')) throw e; return mk(); } };

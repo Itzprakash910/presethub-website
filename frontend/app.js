@@ -760,22 +760,6 @@
 
   // ============ PAYMENT (gateway chosen by the server) ============
   let paymentStartInFlight = false;
-  // ---- Cashfree SDK (loaded only when a payment starts) ----
-  let cfSdkPromise = null;
-  function loadCashfreeSdk() {
-    if (window.Cashfree) return Promise.resolve(window.Cashfree);
-    if (!cfSdkPromise) {
-      cfSdkPromise = new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-        s.async = true;
-        s.onload = () => (window.Cashfree ? resolve(window.Cashfree) : reject(new Error('Secure checkout did not load. Please try again.')));
-        s.onerror = () => { cfSdkPromise = null; reject(new Error('Could not load secure checkout. Check your connection and try again.')); };
-        document.head.appendChild(s);
-      });
-    }
-    return cfSdkPromise;
-  }
   // Checkout details step: mobile number (if the server does not have one yet) and an optional coupon.
   // Resolves to { phone, couponCode } or null if the user closes the dialog.
   function askCheckoutDetails({ needPhone, couponKind, presetId, plan }) {
@@ -826,7 +810,7 @@
       <p class="pro-note">Kripya intezaar karein. Page band na karein.</p></div>`);
   }
   async function openRazorpayCheckout(endpoint, body) {
-    const path = endpoint.replace('/payments/youpi/', '/payments/razorpay/');
+    const path = endpoint;
     const couponKind = endpoint.includes('create-order') ? 'preset' : (endpoint.includes('subscribe') && body?.plan !== 'trial' ? 'subscription' : '');
     const needPhone = body?.plan === 'trial' && !state.user?.phone;
     const payload = { ...(body || {}) };
@@ -847,11 +831,13 @@
             const r = await api('/payments/razorpay/verify', { method: 'POST', body: JSON.stringify(resp) });
             toast(r.status === 'paid' ? 'Payment successful!' : 'Payment received. Updating your account…', r.status === 'paid' ? 'success' : 'info');
             resolve(r);
-            setTimeout(() => window.location.reload(), 1200);
+            if (r.status === 'paid' && r.kind === 'preset' && r.presetId) setTimeout(() => downloadPreset(r.presetId, { skipPayment: true }), 600);
+            else setTimeout(() => window.location.reload(), 1200);
           } catch (e) { toast(e.message || 'Payment verification failed.', 'error'); reject(e); }
         },
         modal: { ondismiss: () => reject(new Error('Payment cancelled.')) }
       });
+      rzp.on('payment.failed', resp => toast(resp?.error?.description || 'Payment failed. Please try again.', 'error'));
       rzp.open();
     });
   }
@@ -865,71 +851,10 @@
       document.head.appendChild(s);
     });
   }
-  async function openYoupiCheckout(endpoint, body) { return openRazorpayCheckout(endpoint, body); }
-  async function openLegacyCheckout(endpoint, body) {
-    if (paymentStartInFlight) { toast('Checkout is already starting. Please wait a moment.', 'info'); return; }
-    paymentStartInFlight = true;
-    try {
-      const config = await api('/payments/provider');
-      if (!config.enabled || !['cashfree', 'phonepe', 'youpi'].includes(config.provider)) throw new Error('Payments are not configured yet. Please contact PresetHub support.');
-      const phonepe = config.provider === 'phonepe';
-      const cashfree = config.provider === 'cashfree' || phonepe;   // both gateways use the same coupon/phone dialog and endpoints
-      const url = phonepe ? endpoint.replace('/payments/youpi/', '/payments/phonepe/') : cashfree ? endpoint.replace('/payments/youpi/', '/payments/cashfree/') : endpoint;
-      const payload = { ...body };
-      if (cashfree) {
-        const couponKind = endpoint.includes('create-order') ? 'preset' : endpoint.includes('subscribe') ? 'subscription' : '';
-        const details = await askCheckoutDetails({ needPhone: !phonepe && !state.user?.phone, couponKind, presetId: body.presetId, plan: body.plan });
-        if (!details) return;
-        if (details.phone) payload.customerPhone = details.phone;
-        if (details.couponCode) payload.couponCode = details.couponCode;
-        showCheckoutBusy('Payment order ban raha hai…');
-      }
-      let order;
-      try {
-        order = await api(url, { method: 'POST', body: JSON.stringify(payload) });
-      } catch (e) {
-        if (e.code !== 'PHONE_REQUIRED') throw e;
-        const details = await askCheckoutDetails({ needPhone: true });
-        if (!details) return;
-        payload.customerPhone = details.phone;
-        order = await api(url, { method: 'POST', body: JSON.stringify(payload) });
-      }
-      if (payload.customerPhone && state.user) state.user = { ...state.user, phone: payload.customerPhone };
-
-      if (phonepe) {
-        // PhonePe: full-page redirect to its hosted checkout; it returns to /?payment_return=1&orderId=… and the server verifies the status.
-        if (!order.redirectUrl || !/^https:\/\//i.test(order.redirectUrl)) throw new Error('Payment gateway returned an invalid checkout URL.');
-        showCheckoutBusy('PhonePe checkout khul raha hai…');
-        window.location.assign(order.redirectUrl);
-        return;
-      }
-      if (cashfree) {
-        if (!order.paymentSessionId) throw new Error('Payment session was not created. Please try again.');
-        const CashfreeFactory = await loadCashfreeSdk();
-        const cf = CashfreeFactory({ mode: config.mode === 'production' ? 'production' : 'sandbox' });
-        showCheckoutBusy('Secure checkout khul raha hai…');
-        // If the checkout does not open within 25 seconds, release the screen instead of leaving it blurred.
-        const watchdog = setTimeout(() => {
-          closeModal(); paymentStartInFlight = false;
-          toast('Checkout did not open. Check your connection and try again.', 'error', 6000);
-        }, 25000);
-        try { await cf.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: '_self' }); }
-        catch (err) { clearTimeout(watchdog); throw err; }
-        return;
-      }
-      if (!order.checkoutUrl || !/^https?:\/\//i.test(order.checkoutUrl)) throw new Error('Payment gateway returned an invalid checkout URL.');
-      toast('Opening secure payment checkout…', 'info');
-      window.location.assign(order.checkoutUrl);
-    } catch (e) {
-      closeModal();
-      console.error('Checkout failed:', e);
-      toast(e.message || 'Could not start payment. Please try again.', 'error');
-    }
-    finally { paymentStartInFlight = false; }
-  }
+  async function openCheckout(endpoint, body) { return openRazorpayCheckout(endpoint, body); }
   async function startPayment(p) {
     if (!requireAuth()) return;
-    return openYoupiCheckout('/payments/youpi/create-order', { presetId: p.id });
+    return openCheckout('/payments/razorpay/create-order', { presetId: p.id });
   }
 
   // ============ PRO SUBSCRIPTION ============
@@ -953,75 +878,9 @@
   function buyPro() {
     const plan = $('input[name="proPlan"]:checked')?.value;
     if (!plan) { toast('Choose a plan first.', 'error'); return; }
-    return openYoupiCheckout('/payments/youpi/subscribe', { plan });
+    return openCheckout('/payments/razorpay/subscribe', { plan });
   }
 
-  // The YOUPI return query is only a navigation hint. The order is unlocked only after
-  // the authenticated backend reports a verified paid state from a signed webhook/status lookup.
-  async function onProActivated() {
-    try {
-      const r = await api('/auth/me');
-      state.user = r.user;
-      updateAuthUI();
-      toast('👑 Welcome to PresetHub Pro! Ads are now removed.', 'success', 6000);
-    } catch {
-      toast('Payment verified. Reload the page to refresh your Pro status.', 'info', 7000);
-    }
-  }
-  async function handleYoupiPaymentReturn(orderId) {
-    const cleanUrl = new URL(location.href);
-    cleanUrl.searchParams.delete('payment_return');
-    cleanUrl.searchParams.delete('orderId');
-    history.replaceState(history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-    if (!orderId || !/^[A-Za-z0-9_-]{8,100}$/.test(orderId)) {
-      toast('Invalid payment return reference. Check your purchase history.', 'error');
-      return;
-    }
-    if (!state.user) {
-      toast('Payment was returned to PresetHub. Please log in to the same account to check its status.', 'info', 7000);
-      return;
-    }
-    let lastOrder = null;
-    for (let attempt = 0; attempt < 15; attempt++) {
-      try {
-        lastOrder = await api(`/payments/order/${encodeURIComponent(orderId)}`);
-        if (lastOrder.status === 'paid') {
-          if (lastOrder.kind === 'subscription') return onProActivated();
-          toast('Payment verified. Your preset download is ready.');
-          setTimeout(() => downloadPreset(lastOrder.presetId, { skipPayment: true }), 350);
-          return;
-        }
-        if (['failed', 'expired', 'cancelled', 'suspicious'].includes(lastOrder.status)) {
-          toast(lastOrder.status === 'suspicious'
-            ? 'Payment needs a security review. Please contact support before paying again.'
-            : `Payment ${lastOrder.status}. You can retry checkout from the preset page.`, 'error', 7000);
-          return;
-        }
-        // Try the gateway's authenticated server API if the webhook is delayed. Browser events are never used to unlock purchases.
-        if (attempt === 3 || attempt === 7) {
-          try { lastOrder = await api(`/payments/youpi/refresh/${encodeURIComponent(orderId)}`, { method: 'POST', body: '{}' }); }
-          catch (_) {}
-          if (lastOrder?.status === 'paid' && lastOrder.kind === 'subscription') return onProActivated();
-          if (lastOrder?.status === 'paid') {
-            toast('Payment verified. Your preset download is ready.');
-            setTimeout(() => downloadPreset(lastOrder.presetId, { skipPayment: true }), 350);
-            return;
-          }
-          if (['failed', 'expired', 'cancelled', 'suspicious'].includes(lastOrder?.status)) {
-            toast(lastOrder.status === 'suspicious' ? 'Payment needs a security review. Please contact support.' : `Payment ${lastOrder.status}. You can retry checkout.`, 'error', 7000);
-            return;
-          }
-        }
-      } catch (e) {
-        if (e.status === 401 || e.status === 403 || e.status === 404) {
-          toast(e.message || 'Could not verify this payment for the current account.', 'error', 7000);
-          return;
-        }
-      }
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-    toast('Payment is still being confirmed. Do not pay again yet; refresh your account or contact support if the order remains pending.', 'info', 8000);
-  }
 
   // ============ WISHLIST / LIKE ============
   async function toggleWishlist(id) {
@@ -1812,10 +1671,6 @@
     const publicPromise = Promise.all([loadPresets(), loadCategories(), loadCreators(), loadFeatured(), loadAdFeed()]);
     await Promise.allSettled([authPromise, publicPromise]);
     updateAuthUI();
-    const paymentParams = new URLSearchParams(location.search);
-    if (paymentParams.get('payment_return') === '1') {
-      handleYoupiPaymentReturn(paymentParams.get('orderId') || '').catch(e => toast(e.message || 'Could not check the payment status.', 'error'));
-    }
     if (state.user) {
       refreshUnreadNotifications();
       if (state.notificationTimer) clearInterval(state.notificationTimer);
@@ -2211,7 +2066,7 @@
     if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener');
   });
 
-  window.PresetHubApp = { openAuth: m => openAuth(m || 'login'), toast: (...a) => toast(...a), user: () => state.user, showPro: () => showProModal(), checkout: (endpoint, body) => openYoupiCheckout(endpoint, body) };
+  window.PresetHubApp = { openAuth: m => openAuth(m || 'login'), toast: (...a) => toast(...a), user: () => state.user, showPro: () => showProModal(), checkout: (endpoint, body) => openCheckout(endpoint, body) };
   // Read by texts.js to place one sponsored card in the Shayari section.
   window.PresetHubAds = { textCard: () => { const list = state.ads || []; return list.length ? adTextCardHtml(list[list.length > 1 ? 1 : 0]) : ''; } };
   window.addEventListener('DOMContentLoaded', bootstrap);

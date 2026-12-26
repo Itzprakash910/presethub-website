@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const { canSendMail, sendUserMail } = require('./mailer');
 const { User } = require('../models');
+const { awardReferral } = require('./referral');
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const enabled = () => canSendMail() && process.env.EMAIL_VERIFICATION !== 'off';
@@ -17,17 +18,18 @@ async function sendVerification(user) {
   const raw = crypto.randomBytes(32).toString('hex');
   await User.updateOne({ _id: user._id }, { $set: { emailVerifyHash: hash(raw), emailVerifyExpires: new Date(Date.now() + TTL_MS) } });
   const base = (process.env.CLIENT_URL || 'https://presethub.site').replace(/\/+$/, '');
-  const url = `${base}/?verify=${raw}`;
-  return sendUserMail(user.email, 'Verify your PresetHub email',
-    `<p>Hi ${esc(user.name || 'there')},</p><p>Please confirm this email address to finish setting up your PresetHub account:</p><p><a href="${url}">Verify my email</a></p><p>This link works once and expires in 24 hours. If you did not create an account, you can ignore this email.</p>`);
+  const tpl = require('./emailTemplates').verifyEmail({ name: user.name, url: `${base}/?verify=${raw}` });
+  return sendUserMail(user.email, tpl.subject, tpl.html, tpl.text);
 }
 
 async function confirm(rawToken) {
   const token = String(rawToken || '').trim();
   if (!/^[a-f0-9]{64}$/.test(token)) return false;
-  const r = await User.updateOne({ emailVerifyHash: hash(token), emailVerifyExpires: { $gt: new Date() } },
-    { $set: { emailVerified: true, emailVerifyHash: '', emailVerifyExpires: null } });
-  return r.modifiedCount === 1;
+  const u = await User.findOneAndUpdate({ emailVerifyHash: hash(token), emailVerifyExpires: { $gt: new Date() } },
+    { $set: { emailVerified: true, emailVerifyHash: '', emailVerifyExpires: null } }).select('_id').lean();
+  if (!u) return false;
+  await awardReferral(u._id).catch(() => {}); // a referral counts once the e-mail is verified
+  return true;
 }
 
 // Optional gate (REQUIRE_VERIFIED_EMAIL=on) for actions that create public content.

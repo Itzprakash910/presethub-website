@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased — Razorpay checkout and payment backend fixes
+## Unreleased
+- **Razorpay only:** Cashfree, PhonePe and YOUPI code, routes, webhooks, sweepers and settings are removed. Presets, Pro plans, the ₹1 trial, tips, boosts, coupons and refunds all use `/api/payments/razorpay/*`. Old orders stay in the database as history.
+- **Referrals:** a referral counts once, only after the new account's e-mail is verified, and never for yourself (`utils/referral.js`). `REFERRAL_EVERY` and `REFERRAL_REWARD_DAYS` are configurable.
+- **Cleanup:** `scripts/payments-cleanup.js` reports old orders, can expire pending legacy orders (`--expire-legacy`), and marks earlier referrals as counted (`--backfill-referrals`). Run it once after deploy.
+ — Razorpay checkout and payment backend fixes
 - **Payments:** Razorpay is the only active gateway (presets, Pro plans, tips, boosts). Checkout signature and webhook signature are verified before any order is fulfilled.
 - **₹1 trial:** new `trial` plan (7 days, ₹1, env `PRO_TRIAL_DAYS` / `PRO_TRIAL_PRICE`), once per account.
 - **Retired gateways (Cashfree, PhonePe, YOUPI):** no new orders (HTTP 410). Their webhooks, status refresh and sweepers stay on so payments already in flight still complete.
 - **Fixes:** Order model accepts `trial` and `razorpay`; `/youpi/refresh` routes Razorpay orders correctly; verify never returns 500 after a captured payment.
+- **Sign-in codes:** a device that passed the e-mail code skips it on later logins (password still checked; `TRUSTED_DEVICE_DAYS`, default 30). Password change or reset signs every device out of trust. Admins only if `ADMIN_TRUST_DEVICE=on`; admin two-step is never skipped.
+- **Mail quota:** `OTP_DAILY_LIMIT` caps code e-mails per day (UTC). `GET /api/admin/otp-usage` shows today's count.
+- **E-mail templates:** one branded layout for login, signup and password-reset codes and e-mail verification. Security policy, legal links, grievance officer, and a plain-text part.
+- **Razorpay SDK:** server uses the official `razorpay` SDK (2.9.9) for orders and payment lookups. Create-order failures return 500. The checkout modal shows `payment.failed` reasons and keeps the modal open for a retry.
 - **Razorpay refunds:** `refund.processed` webhook reverses a full refund (Pro time, preset earnings, tips, boosts, access). Partial refunds are only recorded.
 - **Coupons on Razorpay:** `/coupon/check` and checkout use the same rules as before (usage limits, one use per account, no coupon on tips, boosts or the trial).
 - **₹1 trial:** one per account and one per mobile number (stored as a keyed hash, key in `PHONE_HASH_KEY`). A second paid trial on the same number is held for a manual refund.

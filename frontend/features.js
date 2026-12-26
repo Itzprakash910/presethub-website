@@ -159,7 +159,7 @@
       if (!(amount >= 10 && amount <= 500)) return toast('Enter ₹10 to ₹500', 'error');
       const btn = $('#tipGo'); btn.disabled = true; btn.textContent = 'Opening secure checkout…';
       try {
-        await window.PresetHubApp.checkout('/payments/youpi/tip', { recipientId: authorId, amount, note: $('#tipNote').value });
+        await window.PresetHubApp.checkout('/payments/razorpay/tip', { recipientId: authorId, amount, note: $('#tipNote').value });
       } finally { btn.disabled = false; btn.textContent = 'Continue to payment'; }
     };
   }

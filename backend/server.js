@@ -319,13 +319,11 @@ app.use(helmet({
         "https://*.google.com",
         "https://*.googlesyndication.com",
         "https://*.doubleclick.net",
-        "https://*.cashfree.com",
       ].filter(Boolean),
       frameSrc: [
         "'self'",
         "https://googleads.g.doubleclick.net",
         "https://*.google.com",
-        "https://*.cashfree.com",
         ...TURNSTILE_HOSTS
       ],
       objectSrc: ["'none'"],
@@ -457,7 +455,7 @@ app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'app
   } catch (_) {}
   res.status(204).end();
 });
-app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook', '/api/payments/youpi/webhook', '/api/payments/cashfree/webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
+app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 1000 }));
 app.use(securityGuard); // blocks NoSQL/prototype injection + probes and alerts the admin
 app.use('/api', require('./utils/siteControls').maintenanceGuard);
@@ -708,11 +706,6 @@ app.use('/api/presets', presetRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/payments/razorpay', require('./routes/razorpay'));
-// Retired gateways (Cashfree, PhonePe, YOUPI): no new orders. Their webhooks and status refresh stay open so payments already in flight still complete.
-const retiredGateway = (req, res, next) => (/(^|\/)(webhook|refresh\/[^/]+)$/.test(req.path) ? next() : res.status(410).json({ error: 'This payment method has been retired. Please use Razorpay.' }));
-app.use('/api/payments/cashfree', retiredGateway, require('./routes/cashfree'));
-app.use('/api/payments/phonepe', retiredGateway, require('./routes/phonepe'));
-app.use('/api/payments/youpi', retiredGateway);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', require('./middleware/adminIp'), adminRoutes);
 app.use('/api/ads', adsRoutes);
@@ -1001,7 +994,6 @@ async function postDailyToChannel() {
   } catch (e) { console.warn('Daily channel post failed:', e.message); }
 }
 setInterval(postDailyToChannel, 60 * 60 * 1000).unref?.();
-// Close abandoned Cashfree checkouts and release their coupon uses.
 
     console.log(`🌐 Site: ${SITE_URL}`);
     console.log('🗄️  Storage: MongoDB GridFS (presethub_media)');
@@ -1049,7 +1041,4 @@ process.on('uncaughtException', (err) => {
 });
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-// Reconcile legacy-gateway orders still pending (their webhooks are kept above). Remove once no legacy order is 'created'.
-setInterval(() => { require('./routes/cashfree').sweepStaleOrders().catch(e => console.warn('Order sweep failed:', e.message)); }, 15 * 60 * 1000).unref?.();
-setInterval(() => { require('./routes/phonepe').sweepStaleOrders().catch(e => console.warn('PhonePe order sweep failed:', e.message)); }, 15 * 60 * 1000).unref?.();
 setInterval(() => { require('./routes/razorpay').sweepStaleOrders().catch(e => console.warn('Razorpay sweep failed:', e.message)); }, 15 * 60 * 1000).unref?.();

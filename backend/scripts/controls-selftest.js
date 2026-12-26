@@ -27,7 +27,7 @@ const m = (method, path) => run(sc.maintenanceGuard, { method, path });
 ok(m('POST', '/api/presets').status === 503 && m('DELETE', '/api/comments/1').status === 503, 'maintenance blocks changes');
 ok(m('GET', '/api/presets').next, 'browsing (GET) still works in maintenance');
 ok(m('POST', '/api/auth/login').next && m('POST', '/api/admin/controls/maintenance').next, 'login and the admin panel still work');
-ok(m('POST', '/api/payments/cashfree/webhook').next && m('POST', '/api/payments/phonepe/webhook').next, 'payment confirmations still arrive');
+ok(m('POST', '/api/payments/razorpay/webhook').next, 'payment confirmations still arrive');
 ok(m('POST', '/api/auth/signup').status === 503, 'signup is paused in maintenance');
 sc.state.maintenance = { on: false, message: '' };
 ok(m('POST', '/api/presets').next, 'normal mode lets everything through');

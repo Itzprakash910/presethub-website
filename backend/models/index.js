@@ -68,6 +68,7 @@ const UserSchema = new Schema({
   mfaSecretEnc: { type: String, default: '', select: false },
   mfaLastStep: { type: Number, default: 0, select: false },
   mfaBackupHashes: { type: [String], default: [], select: false },
+  trustedDevices: { type: [{ hash: String, createdAt: Date, expiresAt: Date, lastUsedAt: Date }], default: [], select: false },
   // Proof of what the person agreed to when creating the account (DPDP: consent must be demonstrable).
   consent: {
     termsVersion: { type: String, default: '' }, privacyVersion: { type: String, default: '' },
@@ -78,6 +79,7 @@ const UserSchema = new Schema({
     referredBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     referralCount: { type: Number, default: 0 },
     referralRewardDays: { type: Number, default: 0 },
+    counted: { type: Boolean, default: false },
   },
   telegramId: { type: String, index: true, sparse: true },
   telegram: {
@@ -176,7 +178,7 @@ const OrderSchema = new Schema({
   amount: { type: Number, required: true },
   currency: { type: String, default: 'INR' },
   status: { type: String, enum: ['created', 'paid', 'refunded', 'cancelled', 'failed', 'expired', 'suspicious'], default: 'created', index: true },
-  provider: { type: String, enum: ['youpi', 'cashfree', 'phonepe', 'razorpay', 'legacy'], default: 'youpi', index: true },
+  provider: { type: String, enum: ['razorpay', 'youpi', 'cashfree', 'phonepe', 'legacy'], default: 'razorpay', index: true }, // youpi/cashfree/phonepe: old records only
   paymentSessionId: { type: String, default: '' },
   listAmount: { type: Number, default: null },
   refundReference: { type: String, default: '', maxlength: 60 },

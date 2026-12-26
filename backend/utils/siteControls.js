@@ -31,7 +31,7 @@ function blockedIpGuard(req, res, next) {
 }
 
 // Read-only mode: browsing works, but changes (POST/PUT/PATCH/DELETE) are refused except login, payment webhooks and the admin panel.
-const SAFE_WRITES = [/^\/api\/admin(\/|$)/, /^\/api\/auth\/(login|login\/verify|logout|otp\/resend|refresh-token)$/, /^\/api\/payments\/[^/]+\/webhook$/, /^\/api\/payments\/(youpi|cashfree|phonepe)\/webhook$/, /^\/api\/csp-report$/];
+const SAFE_WRITES = [/^\/api\/admin(\/|$)/, /^\/api\/auth\/(login|login\/verify|logout|otp\/resend|refresh-token)$/, /^\/api\/payments\/[^/]+\/webhook$/, /^\/api\/csp-report$/];
 function maintenanceGuard(req, res, next) {
   if (!state.maintenance.on || !req.path.startsWith('/api/')) return next();
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -51,9 +51,9 @@ const ENV_CHECKS = [
   ['GMAIL_APP_PASSWORD', 'E-mail', 'recommended', 'Google App password for that Gmail'],
   ['BOT_TOKEN', 'Telegram', 'recommended', 'Telegram bot + alert messages'],
   ['ADMIN_CHAT_ID', 'Telegram', 'recommended', 'Chat that receives alerts'],
-  ['CASHFREE_APP_ID', 'Payments', 'recommended', 'Cashfree checkout (or use PhonePe keys)'],
-  ['CASHFREE_SECRET_KEY', 'Payments', 'recommended', 'Cashfree secret'],
-  ['PHONEPE_CLIENT_ID', 'Payments', 'optional', 'PhonePe alternative gateway'],
+  ['RAZORPAY_KEY_ID', 'Payments', 'recommended', 'Razorpay API key id (rzp_test_... or rzp_live_...)'],
+  ['RAZORPAY_KEY_SECRET', 'Payments', 'recommended', 'Razorpay API secret'],
+  ['RAZORPAY_WEBHOOK_SECRET', 'Payments', 'recommended', 'Razorpay webhook secret'],
   ['LEGAL_ENTITY_NAME', 'Legal', 'recommended', 'Shown on Privacy / Refund pages'],
   ['LEGAL_ADDRESS', 'Legal', 'recommended', 'Business address for legal pages'],
   ['GRIEVANCE_OFFICER_NAME', 'Legal', 'recommended', 'Required for Indian e-commerce rules'],

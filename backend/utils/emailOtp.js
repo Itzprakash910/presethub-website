@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const { OtpChallenge } = require('../models');
 const { canSendMail, sendUserMail } = require('./mailer');
+const emailTemplates = require('./emailTemplates');
 
 const TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -28,15 +29,36 @@ const CODE_RE = /^[A-Z2-9]{6}$/;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const newCode = () => Array.from({ length: 6 }, () => CODE_CHARS[crypto.randomInt(0, CODE_CHARS.length)]).join('');
 
-function mailBody(code, purpose, name) {
-  const what = purpose === 'signup' ? 'finish creating your PresetHub account'
-    : purpose === 'password-reset' ? 'reset your PresetHub password'
-      : 'log in to PresetHub';
-  return `<div style="font-family:Arial,sans-serif;max-width:480px"><p>Hi ${esc(name || 'there')},</p>
-<p>Use this code to ${what}:</p>
-<p style="font-size:30px;letter-spacing:8px;font-weight:700;margin:16px 0;font-family:Consolas,monospace">${code}</p>
-<p>It expires in 10 minutes and works only once. <b>Never share this code with anyone</b> — PresetHub staff will never ask for it.</p>
-<p style="color:#666;font-size:13px">If you did not request this, you can ignore this email; your account stays safe.</p></div>`;
+
+// Daily budget for code e-mails (OTP_DAILY_LIMIT). A flood of sign-ups or resets cannot use up the mail quota.
+const todayUtc = () => new Date().toISOString().slice(0, 10);
+const dailyLimit = () => Math.max(1, Number(process.env.OTP_DAILY_LIMIT || 150));
+async function takeDailySend() {
+  try {
+    const { SiteSetting } = require('../models');
+    const day = todayUtc(), limit = dailyLimit();
+    for (let i = 0; i < 2; i++) {
+      if (await SiteSetting.findOneAndUpdate({ key: 'otpBudget', 'value.day': day, 'value.count': { $lt: limit } }, { $inc: { 'value.count': 1 } })) return true;
+      if (await SiteSetting.findOneAndUpdate({ key: 'otpBudget', 'value.day': { $ne: day } }, { $set: { value: { day, count: 1 } } })) return true;
+      if (await SiteSetting.exists({ key: 'otpBudget' })) return false; // today's budget is used up
+      try { await SiteSetting.create({ key: 'otpBudget', value: { day, count: 1 } }); return true; } catch (_) { /* created by a parallel request: check again */ }
+    }
+    return false;
+  } catch (e) {
+    console.error('OTP budget check failed (sending anyway):', e.message);
+    return true;
+  }
+}
+async function otpUsageToday() {
+  const day = todayUtc();
+  try {
+    const { SiteSetting } = require('../models');
+    const doc = await SiteSetting.findOne({ key: 'otpBudget' }).lean();
+    const sentToday = doc && doc.value && doc.value.day === day ? doc.value.count : 0;
+    return { day, sentToday, dailyLimit: dailyLimit() };
+  } catch (_) {
+    return { day, sentToday: null, dailyLimit: dailyLimit() };
+  }
 }
 
 /**
@@ -55,6 +77,7 @@ async function issue(email, purpose, { payload, name, resendOnly = false } = {})
     const inHour = now - existing.hourStart < 60 * 60 * 1000;
     if (inHour && existing.sendCount >= MAX_SENDS_PER_HOUR) return { ok: false, reason: 'too_many' };
   }
+  if (!(await takeDailySend())) return { ok: false, reason: 'daily_limit' };
   const code = newCode();
   const inHour = existing && (now - existing.hourStart < 60 * 60 * 1000);
   const doc = {
@@ -63,10 +86,8 @@ async function issue(email, purpose, { payload, name, resendOnly = false } = {})
   };
   if (payload !== undefined) doc.payload = payload;
   await OtpChallenge.updateOne({ email, purpose }, { $set: doc, $setOnInsert: { email, purpose } }, { upsert: true });
-  const subject = purpose === 'signup' ? 'Your PresetHub signup code'
-    : purpose === 'password-reset' ? 'Your PresetHub password reset code'
-      : 'Your PresetHub login code';
-  const sent = await sendUserMail(email, subject, mailBody(code, purpose, name || (existing && existing.payload && existing.payload.name)));
+  const tpl = emailTemplates.otpEmail({ purpose, code, name: name || (existing && existing.payload && existing.payload.name) });
+  const sent = await sendUserMail(email, tpl.subject, tpl.html, tpl.text);
   if (!sent) { await OtpChallenge.deleteOne({ email, purpose }).catch(() => {}); return { ok: false, reason: 'mail_failed' }; }
   return { ok: true };
 }
@@ -98,6 +119,7 @@ const MESSAGES = {
   cooldown: 'Please wait a minute before requesting another code.',
   too_many: 'Too many codes requested. Try again in an hour.',
   mail_failed: 'We could not send the email right now. Please try again in a moment.',
+  daily_limit: 'We cannot send a new code right now. Please try again tomorrow.',
   no_challenge: 'Please start again from the login or signup form.'
 };
-module.exports = { enabled, issue, verify, MESSAGES, TTL_MS, newCode, CODE_RE, cleanCode };
+module.exports = { enabled, issue, verify, MESSAGES, TTL_MS, newCode, CODE_RE, cleanCode, otpUsageToday };

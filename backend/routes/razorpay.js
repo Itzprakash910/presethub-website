@@ -53,9 +53,10 @@ async function startCheckout(req, res, o) {
     await releaseCoupon(couponCode);
     await Order.updateOne({ _id: orderId, status: 'created' }, { $set: { status: 'failed', failureReason: String(err.message || 'Checkout failed').slice(0, 300) } }).catch(() => {});
     if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.gatewayStatus === 401) console.error('Razorpay rejected the API keys: check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET');
     console.error('Razorpay checkout error:', err.message);
     adminAlert({ type: 'payment', severity: 'warning', title: 'Razorpay checkout could not be started', fingerprint: 'rzp-start-fail', details: { error: err.message, kind: o.kind, orderId } });
-    res.status(502).json({ error: 'Could not start payment. Please try again in a moment.' });
+    res.status(500).json({ error: 'Could not start payment. Please try again in a moment.' });
   }
 }
 
@@ -250,7 +251,7 @@ router.post('/webhook', async (req, res) => {
   }
 });
 
-// Status refresh when the webhook is delayed. payments.js /youpi/refresh also hands Razorpay orders here (already authenticated).
+// Status refresh when the webhook is delayed (the browser calls this after checkout).
 async function refreshHandler(req, res) {
   try {
     const order = await Order.findById(String(req.params.orderId)).lean();

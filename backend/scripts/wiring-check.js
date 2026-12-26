@@ -30,7 +30,7 @@ for (const [prefix, ref] of Object.entries(mounts)) {
 }
 for (const m of server.matchAll(/app\.(get|post|put|patch|delete)\(\s*'(\/api\/[^']*)'/g)) routes.push({ method: m[1].toUpperCase(), re: toRe(m[2]), src: m[2] });
 // routes registered through helper functions (registerCheckoutRoutes etc.) are matched by prefix only
-const looseExtra = ['/api/payments/cashfree/', '/api/payments/phonepe/'];
+const looseExtra = [];
 
 // ---- frontend API calls
 const missing = [];

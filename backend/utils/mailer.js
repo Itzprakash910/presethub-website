@@ -26,19 +26,19 @@ function getTransporter() {
 
 const stripHtml = h => String(h || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
-async function sendUserMail(to, subject, html) {
+async function sendUserMail(to, subject, html, text) {
   if (!canSendMail() || !to) return false;
   try {
     if (gmailOn()) {
       const user = String(process.env.GMAIL_USER).trim();
       const name = String(process.env.MAIL_FROM_NAME || 'PresetHub').replace(/["<>\r\n]/g, '');
-      await getTransporter().sendMail({ from: `"${name}" <${user}>`, to, subject: String(subject).replace(/[\r\n]/g, ' '), html, text: stripHtml(html) });
+      await getTransporter().sendMail({ from: `"${name}" <${user}>`, to, subject: String(subject).replace(/[\r\n]/g, ' '), html, text: text || stripHtml(html) });
       return true;
     }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: process.env.MAIL_FROM, to: [to], subject, html }),
+      body: JSON.stringify({ from: process.env.MAIL_FROM, to: [to], subject, html, ...(text ? { text } : {}) }),
       signal: AbortSignal.timeout(10000)
     });
     return r.ok;

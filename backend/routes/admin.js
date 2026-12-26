@@ -1969,6 +1969,8 @@ router.post('/alerts/test', async (req, res) => {
   res.json({ success: true });
 });
 
+// Code e-mails sent today against OTP_DAILY_LIMIT (watch the Gmail or Resend quota here).
+router.get('/otp-usage', async (req, res) => res.json(await require('../utils/emailOtp').otpUsageToday()));
 router.get('/system', async (req, res) => {
   try {
     const mem = process.memoryUsage();

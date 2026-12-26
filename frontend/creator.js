@@ -71,7 +71,7 @@
 
       <section class="cd-card" aria-label="Boost">
         <h2><i class="fas fa-bolt"></i> Boost your content</h2>
-        <p class="cd-muted">Boosted items appear first on the site until the boost ends. Payment is secure via Cashfree.</p>
+        <p class="cd-muted">Boosted items appear first on the site until the boost ends. Payment is secure via Razorpay.</p>
         <form class="cd-form" id="cdBoostForm">
           <label>What to boost
             <select name="targetType">
@@ -189,14 +189,8 @@
       const phoneInput = bf.querySelector('[name=customerPhone]');
       const body = { targetType: type, targetId, days, customerPhone: phoneInput ? String(phoneInput.value || '').replace(/\D/g, '').slice(-10) : undefined };
       try {
-        const cfg = await api('/payments/provider').catch(() => ({ provider: 'cashfree' }));
-        const gateway = cfg.provider === 'phonepe' ? 'phonepe' : 'cashfree';
-        const order = await api(`/payments/${gateway}/boost`, { method: 'POST', body: JSON.stringify(body) });
-        if (gateway === 'phonepe') {
-          if (!order.redirectUrl || !/^https:\/\//i.test(order.redirectUrl)) throw new Error('Payment gateway returned an invalid checkout URL.');
-          toast('Opening PhonePe checkout…'); location.assign(order.redirectUrl); return;
-        }
-        await openCashfree(order);
+        const order = await api('/payments/razorpay/boost', { method: 'POST', body: JSON.stringify(body) });
+        await openRazorpay(order);
       } catch (err) {
         if (err.code === 'PHONE_REQUIRED' && !phoneInput) {
           $('#cdBoostPhone').innerHTML = '<label>Mobile number (10 digits) <input name="customerPhone" inputmode="numeric" maxlength="12" required></label>';
@@ -226,24 +220,38 @@
     });
   }
 
-  // Loads Cashfree's checkout script only when a payment starts.
-  let cfPromise = null;
-  function loadCashfree() {
-    if (window.Cashfree) return Promise.resolve(window.Cashfree);
-    if (!cfPromise) cfPromise = new Promise((resolve, reject) => {
-      const s = document.createElement('script'); s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'; s.async = true;
-      s.onload = () => (window.Cashfree ? resolve(window.Cashfree) : reject(new Error('Checkout did not load.')));
-      s.onerror = () => { cfPromise = null; reject(new Error('Could not load secure checkout.')); };
+  // Razorpay Standard Checkout: the server creates the order, the modal opens, and the server verifies the signature.
+  let rzpPromise = null;
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve(window.Razorpay);
+    if (!rzpPromise) rzpPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.async = true;
+      s.onload = () => (window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Checkout did not load.')));
+      s.onerror = () => { rzpPromise = null; reject(new Error('Could not load secure checkout.')); };
       document.head.appendChild(s);
     });
-    return cfPromise;
+    return rzpPromise;
   }
-  async function openCashfree(order) {
-    if (!order.paymentSessionId) throw new Error('Payment session was not created. Please try again.');
-    const Factory = await loadCashfree();
-    const cf = Factory({ mode: order.mode === 'production' ? 'production' : 'sandbox' });
-    toast('Opening secure checkout…');
-    await cf.checkout({ paymentSessionId: order.paymentSessionId, redirectTarget: '_self' });
+  async function openRazorpay(order) {
+    if (!order.razorpayOrderId) throw new Error('Payment order was not created. Please try again.');
+    const Razorpay = await loadRazorpay();
+    await new Promise((resolve, reject) => {
+      const rzp = new Razorpay({
+        key: order.keyId, amount: order.amountPaise, currency: order.currency || 'INR', order_id: order.razorpayOrderId,
+        name: order.name || 'PresetHub', description: order.description || '', prefill: order.prefill || {}, theme: { color: '#d4a373' },
+        handler: async resp => {
+          try {
+            const r = await api('/payments/razorpay/verify', { method: 'POST', body: JSON.stringify(resp) });
+            toast(r.status === 'paid' ? 'Boost is active!' : 'Payment received. The boost starts shortly.');
+            resolve(r);
+            setTimeout(() => location.reload(), 1200);
+          } catch (e) { toast(e.message || 'Payment verification failed.', 'err'); reject(e); }
+        },
+        modal: { ondismiss: () => reject(new Error('Payment cancelled.')) }
+      });
+      rzp.on('payment.failed', r => toast(r?.error?.description || 'Payment failed. Please try again.', 'err'));
+      rzp.open();
+    }).catch(e => { if (e.message !== 'Payment cancelled.') throw e; });
   }
   // Pro theme: colours the accent on this page too.
   function applyTheme(key) {

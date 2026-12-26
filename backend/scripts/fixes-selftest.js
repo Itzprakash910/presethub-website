@@ -9,7 +9,7 @@ const auth = read('backend/routes/auth.js'), server = read('backend/server.js'),
 const listPages = read('backend/seo/listPages.js'), home = read('frontend/index.html');
 check('auth router limiter skips GET (/me must never return 429)', /const authLimiter = rateLimit\(\{[\s\S]*?skip: \(req\) => \['GET'/.test(auth));
 check('signup no longer loads every username (User.distinct)', !/User\.distinct\('username'/.test(auth));
-check('referral reward happens after user.save()', /await user\.save\(\);\s*if \(referrerId\)/.test(auth));
+check('referral is awarded after user.save(), and only once the e-mail is verified', /await user\.save\(\);[\s\S]*awardReferral\(user\._id\)/.test(auth) && /emailVerified: \{ \$ne: false \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'utils', 'referral.js'), 'utf8')));
 check('legacy pending presets are not auto-approved on every restart', /AUTO_PUBLISH_LEGACY_PENDING/.test(server));
 check('sitemap is cached and de-duplicated', /sitemapCache/.test(server) && /seenLoc/.test(server));
 check('missing pages answer HTTP 404 (no soft 404)', (server.match(/indexFallback\(res, 404\)/g) || []).length >= 5);

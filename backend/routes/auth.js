@@ -72,6 +72,8 @@ async function generateUniqueUsername(email) {
 router.get('/captcha-config', (req, res) => { const c = require('../utils/captcha'); res.json({ enabled: c.enabled(), siteKey: c.siteKey() }); });
 
 const emailOtp = require('../utils/emailOtp');
+const trusted = require('../utils/trustedDevice');
+const { awardReferral } = require('../utils/referral');
 const { body: vbody } = require('express-validator');
 const otpEmailRule = vbody('email').isEmail().withMessage('Invalid email').normalizeEmail().trim();
 const otpCodeRule = vbody('otp').isString().withMessage('Enter the 6-character code').bail().customSanitizer(v => String(v).trim().toUpperCase()).matches(/^[A-Z2-9]{6}$/).withMessage('Enter the 6-character code from your email');
@@ -95,7 +97,7 @@ async function completeSignup(req, res, { email, passwordHash, name, username, r
     consent: { termsVersion: legal.TERMS_VERSION, privacyVersion: legal.PRIVACY_VERSION, acceptedAt: new Date(), ageConfirmed: true, source: viaOtp ? 'web-signup-otp' : 'web-signup' }
   });
 
-  // Referral: remember who referred this user; the reward is given only after the account is saved (below).
+  // Referral: remember who referred this user. It counts once the e-mail is verified (utils/referral.js).
   refCode = String(refCode || '').slice(0, 40);
   let referrerId = null;
   if (refCode) {
@@ -108,18 +110,8 @@ async function completeSignup(req, res, { email, passwordHash, name, username, r
   else if (require('../utils/emailVerification').enabled()) user.emailVerified = false;
   await user.save();
 
-  if (referrerId) {
-    try {
-      // Atomic counter: two signups at the same moment can no longer overwrite each other's count.
-      const bumped = await User.findOneAndUpdate({ _id: referrerId }, { $inc: { 'referral.referralCount': 1 } }, { new: true }).select('referral.referralCount subscription.expiry').lean();
-      if (bumped && bumped.referral.referralCount % 10 === 0) {
-        const now = new Date();
-        let expiry = bumped.subscription?.expiry ? new Date(bumped.subscription.expiry) : now;
-        if (expiry < now) expiry = now;
-        expiry.setDate(expiry.getDate() + 28);
-        await User.updateOne({ _id: referrerId }, { $set: { 'subscription.expiry': expiry }, $inc: { 'referral.referralRewardDays': 28 } });
-      }
-    } catch (refErr) { console.warn('Referral reward failed:', refErr.message); }
+  if (referrerId && viaOtp) {
+    try { await awardReferral(user._id); } catch (refErr) { console.warn('Referral reward failed:', refErr.message); }
   }
 
   if (!viaOtp) require('../utils/emailVerification').sendVerification(user).catch(() => {}); // fire and forget: a mail hiccup must never fail signup
@@ -130,6 +122,7 @@ async function completeSignup(req, res, { email, passwordHash, name, username, r
     details: { name: user.name, username: user.username, email: user.email, referredBy: user.referral?.referredBy ? String(user.referral.referredBy) : 'none', ...requestInfo(req) }
   });
 
+  if (viaOtp) await trusted.remember(user, res); // this browser just proved the e-mail code
   const token = signUserToken(user);
   setAuthCookie(res, token);
   return res.status(201).json({
@@ -273,6 +266,8 @@ router.post('/login', validate(loginValidation), async (req, res) => {
     }
     // Password and any admin authenticator check passed: finish sign-in with a code sent to the account's e-mail.
     if (emailOtp.enabled()) {
+      // A device that already passed an e-mail code skips it. The password (and admin two-step) was checked above.
+      if (await trusted.isTrusted(user, req)) return await finishLogin(req, res, user, email);
       const r = await emailOtp.issue(email, 'login', { name: user.name });
       if (!r.ok && r.reason !== 'cooldown') return otpFail(res, r.reason);
       return res.json({ success: true, otpRequired: true, purpose: 'login', email, message: 'We emailed you a 6-character code (letters and numbers).' });
@@ -296,6 +291,7 @@ router.post('/login/verify', validate([otpEmailRule, otpCodeRule]), async (req, 
     }
     const user = await User.findOne({ email });
     if (!user || user.status === 'blocked' || user.status === 'deactivated') return res.status(401).json({ error: 'Invalid credentials' });
+    await trusted.remember(user, res);
     return await finishLogin(req, res, user, email);
   } catch (e) {
     console.error('Login verify error:', e);
@@ -389,6 +385,7 @@ router.put('/change-password', auth, validate(changePasswordValidation), async (
     user.password = await bcrypt.hash(req.body.newPassword, 12);
     user.sessionVersion = Number(user.sessionVersion || 0) + 1;
     await user.save();
+    await trusted.forgetAll(user._id); // new password: every device asks for a code again
     setAuthCookie(res, signUserToken(user));
     res.json({ success: true, message: 'Password changed' });
   } catch (e) { res.status(500).json({ error: 'Failed' }); }
@@ -456,6 +453,7 @@ router.post('/reset-password/otp', resetLimiter, validate([otpEmailRule, otpCode
     user.sessionVersion = Number(user.sessionVersion || 0) + 1;
     await user.save();
     await OtpChallenge.deleteOne({ email, purpose: 'password-reset' });
+    await trusted.forgetAll(user._id);
     clearFailedLogins(req, email);
     clearLoginFailures(email, req);
     return res.json({ success: true, message: 'Password reset successfully' });

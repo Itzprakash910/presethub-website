@@ -242,7 +242,7 @@
   // ---------- REFUNDS ----------
   async function markRefund(form) {
     const f = Object.fromEntries(new FormData(form).entries());
-    if (!confirm(`Mark order ${f.orderId} as refunded? This removes its access and earnings. Make sure the money was refunded in Cashfree first.`)) return;
+    if (!confirm(`Mark order ${f.orderId} as refunded? This removes its access and earnings. Make sure the money was refunded in Razorpay first.`)) return;
     await api(`/orders/${encodeURIComponent(f.orderId.trim())}/refund`, { method: 'POST', body: JSON.stringify({ reference: f.reference.trim(), reason: f.reason.trim() }) });
     form.reset(); note('Order marked refunded'); await Promise.allSettled([loadOverview(), loadSubscriptions(), loadBoosts(), loadAudit()]);
   }
