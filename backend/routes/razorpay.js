@@ -46,7 +46,7 @@ async function startCheckout(req, res, o) {
     const rzOrder = await rz.createOrder({ amountPaise: priced.finalPaise, receipt: orderId, notes: { orderId, kind: o.kind } });
     await Order.updateOne({ _id: orderId, status: 'created' }, { $set: { gatewayPaymentId: rzOrder.id } });
     res.json({
-      provider: 'razorpay', keyId: rz.KEY_ID, orderId, razorpayOrderId: rzOrder.id, amountPaise: priced.finalPaise, currency: 'INR',
+      provider: 'razorpay', keyId: rz.KEY_ID, orderId, razorpayOrderId: rzOrder.id, amountPaise: priced.finalPaise, currency: 'INR', order_id: rzOrder.id, amount: priced.finalPaise,
       name: 'PresetHub', description: o.label, prefill: { name: user.name || user.username || '', email: user.email || '', contact: o.phone || '' }
     });
   } catch (err) {
@@ -223,7 +223,7 @@ router.post('/verify', auth, wrap(async (req, res) => {
   try { outcome = await syncOrder(order, String(razorpay_payment_id)); }
   catch (e) { console.error('Razorpay verify sync failed:', e.message); outcome = 'pending'; } // the webhook will fulfil it
   const fresh = await Order.findById(order._id).lean();
-  res.json({ outcome, status: fresh.status, kind: fresh.kind, presetId: fresh.presetId ? String(fresh.presetId) : null });
+  res.json({ verified: true, outcome, status: fresh.status, kind: fresh.kind, presetId: fresh.presetId ? String(fresh.presetId) : null });
 }));
 
 // Razorpay webhook (raw body captured in server.js). The signature is checked before the body is parsed.
