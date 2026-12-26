@@ -136,7 +136,9 @@ check('No eval / new Function / child_process in backend', danger.length === 0, 
   check('Rate limiters use the shared MongoDB store (no plain express-rate-limit in routes/server)',
     !jsFiles.filter(f => !/rateLimit\.js$|security-check\.js$|selftest/.test(f)).some(f => /require\('express-rate-limit'\)/.test(fs.readFileSync(f, 'utf8'))));
   check('Process-level crash handlers are installed', /unhandledRejection/.test(srv) && /uncaughtException/.test(srv));
-  check('Public forms have bot protection (honeypot + optional CAPTCHA)', /honeypot\(/.test(auth) && /requireCaptcha/.test(auth));
+  const captcha = read('backend/utils/captcha.js');
+  check('Public forms have bot protection (honeypot + production CAPTCHA fails closed)',
+    /honeypot\(/.test(auth) && /requireCaptcha/.test(auth) && /NODE_ENV !== 'production'\) return next\(\)/.test(captcha) && /CAPTCHA_UNAVAILABLE/.test(captcha));
   check('Weak/common passwords are rejected', /isCommonPassword/.test(auth));
   check('CSP violations are reported to /api/csp-report', /reportUri/.test(srv) && /\/api\/csp-report/.test(srv));
   check('Admin API has the optional IP allowlist middleware', /middleware\/adminIp/.test(srv));
@@ -148,11 +150,18 @@ check('No eval / new Function / child_process in backend', danger.length === 0, 
 // 11. Privacy and compliance (India: DPDP Act 2023 / Rules 2025, e-commerce rules).
 const htmlFiles = files.filter(f => /frontend\/[^/]+\.html$/.test(rel(f)));
 const placeholders = [];
+const missingHomeLinks = [];
+const duplicatePresetFooterLinks = [];
 for (const f of htmlFiles) {
   const t = fs.readFileSync(f, 'utf8');
   if (/\[(Name|Your|Postal|postal|Address|Registered|Legal|Business|designated)[^\]]{0,60}\]/.test(t)) placeholders.push(rel(f));
+  if (!['index.html', 'googlebd85aa1dfde78f37.html'].includes(path.basename(f)) && !/href="\/(?:["#])/.test(t)) missingHomeLinks.push(rel(f));
+  const footer = (t.match(/<footer class="site-footer">([\s\S]*?)<\/footer>/) || [])[1] || '';
+  if ((footer.match(/href="\/presets\/"/g) || []).length > 1 || /href="\/#presets"/.test(footer)) duplicatePresetFooterLinks.push(rel(f));
 }
 check('No unfilled [placeholders] on legal pages', placeholders.length === 0, placeholders.join(', '));
+check('Every content page has a home link', missingHomeLinks.length === 0, missingHomeLinks.join(', '));
+check('Footer has no duplicate All Presets links', duplicatePresetFooterLinks.length === 0, duplicatePresetFooterLinks.join(', '));
 const inlineTrackers = htmlFiles.filter(f => /googletagmanager\.com|connect\.facebook\.net|pagead2\.googlesyndication/.test(fs.readFileSync(f, 'utf8'))).map(rel);
 check('No analytics/ad script is hard-coded in HTML (they load only after consent)', inlineTrackers.length === 0, inlineTrackers.join(', '));
 const cc = read('frontend/cookie-consent.js'), tr = read('frontend/tracking.js');
@@ -213,6 +222,14 @@ check('.env.example documents the new keys (GMAIL_*, ADMIN_PATH, IP_BLOCK)', ['G
 // v3.26.2 fixes from Search Console / PageSpeed / ads testing
 {
   const srv2 = read('backend/server.js');
+  const sw = read('frontend/sw.js');
+  const appJs = read('frontend/app.js');
+  check('Public pages register the service worker without forced reloads',
+    /sw-register\.js/.test(srv2) && /sw-register\.js/.test(srv2.match(/function commonSeoHead[\s\S]*?\n}/)?.[0] || '') && !/ph-sw-refreshed/.test(appJs));
+  check('Page navigation uses cache-first display with background refresh',
+    /e\.request\.mode === 'navigate'/.test(sw) && /staleWhileRevalidate\(e\.request, STATIC_CACHE, e\)/.test(sw));
+  check('Service worker never falls through to caching non-public API responses',
+    /u\.pathname\.startsWith\('\/api\/'\)\) return/.test(sw) && /private\|no-store/.test(sw));
   const pp = (srv2.match(/Permissions-Policy',\s*'([^']*)'/) || [])[1] || '';
   check('Permissions-Policy only uses features every browser/Googlebot recognises (no bluetooth / interest-cohort)', pp.length > 0 && !/bluetooth|interest-cohort/.test(pp));
   check('robots.txt lets Google read the public ads feed and presets API (needed to render the home page)', /Allow: \/api\/ads\/feed/.test(srv2) && /Allow: \/api\/ads\/feed/.test(read('frontend/robots.txt')) && /Allow: \/api\/presets/.test(read('frontend/robots.txt')));

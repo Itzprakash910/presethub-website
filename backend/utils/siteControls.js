@@ -59,7 +59,8 @@ const ENV_CHECKS = [
   ['GRIEVANCE_OFFICER_NAME', 'Legal', 'recommended', 'Required for Indian e-commerce rules'],
   ['ADMIN_PATH', 'Admin', 'optional', 'Secret admin URL instead of /admin'],
   ['ADMIN_IP_ALLOWLIST', 'Admin', 'optional', 'Only these IPs may use the admin API'],
-  ['TURNSTILE_SECRET_KEY', 'Security', 'optional', 'CAPTCHA on signup and reset'],
+  ['TURNSTILE_SITE_KEY', 'Security', 'required', 'Public CAPTCHA site key'],
+  ['TURNSTILE_SECRET_KEY', 'Security', 'required', 'CAPTCHA on signup and reset'],
   ['VAPID_PRIVATE_KEY', 'Push', 'optional', 'Browser push notifications'],
   ['GSC_VERIFICATION_TOKEN', 'SEO', 'optional', 'Google Search Console']
 ];

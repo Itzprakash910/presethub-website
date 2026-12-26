@@ -8,6 +8,10 @@ const mongoose = require('mongoose');
 const crypto = require('crypto');
 
 const SITE_URL = () => (process.env.CLIENT_URL || 'https://presethub.site').replace(/\/+$/, '');
+const adminUrl = () => {
+  const path = String(process.env.ADMIN_PATH || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+  return `${SITE_URL()}${path.length >= 8 ? `/${path}` : '/admin'}`;
+};
 const THROTTLE_MS = Number(process.env.ALERT_THROTTLE_MS || 10 * 60 * 1000);
 const recent = new Map(); // fingerprint -> last external-send timestamp
 
@@ -58,7 +62,8 @@ async function notifyAdminsInApp(type, title, message) {
     const { User } = require('../models');
     const { createNotification } = require('./notifications');
     const admins = await User.find({ role: 'admin' }).select('_id').limit(10).lean();
-    for (const a of admins) await createNotification(a._id, `admin-${type}`, `${title}: ${message}`.slice(0, 480), '/admin', `PresetHub Admin · ${title}`);
+    const path = adminUrl().slice(SITE_URL().length);
+    for (const a of admins) await createNotification(a._id, `admin-${type}`, `${title}: ${message}`.slice(0, 480), path, `PresetHub Admin · ${title}`);
   } catch (_) {}
 }
 
@@ -89,14 +94,14 @@ async function adminAlert({ type = 'system', severity = 'info', title, details =
 
     const label = TYPE_LABEL[type] || type;
     const body = detailsText(clean);
-    const text = `${ICON[severity] || ''} PresetHub · ${label}\n${title}\n\n${body}\n\n🕒 ${new Date().toISOString()}\n🔗 ${SITE_URL()}/admin`;
+    const text = `${ICON[severity] || ''} PresetHub · ${label}\n${title}\n\n${body}\n\n🕒 ${new Date().toISOString()}\n🔗 ${adminUrl()}`;
     sendTelegram(text);
     if (email && severity !== 'info') {
       sendEmail(`[PresetHub ${severity.toUpperCase()}] ${title}`,
-        `<div style="font-family:system-ui,Arial;max-width:560px"><h2 style="margin:0 0 8px">${ICON[severity] || ''} ${esc(title)}</h2><p style="color:#666;margin:0 0 12px">${esc(label)} · ${esc(new Date().toUTCString())}</p><pre style="background:#f6f6f6;padding:12px;border-radius:8px;white-space:pre-wrap">${esc(body)}</pre><p><a href="${esc(SITE_URL())}/admin">Open admin panel</a></p></div>`);
+        `<div style="font-family:system-ui,Arial;max-width:560px"><h2 style="margin:0 0 8px">${ICON[severity] || ''} ${esc(title)}</h2><p style="color:#666;margin:0 0 12px">${esc(label)} · ${esc(new Date().toUTCString())}</p><pre style="background:#f6f6f6;padding:12px;border-radius:8px;white-space:pre-wrap">${esc(body)}</pre><p><a href="${esc(adminUrl())}">Open admin panel</a></p></div>`);
     } else if (email && type === 'new_user') {
       sendEmail(`New PresetHub user: ${clean.name || clean.email || ''}`,
-        `<div style="font-family:system-ui,Arial;max-width:560px"><h2 style="margin:0 0 8px">👤 New user joined PresetHub</h2><pre style="background:#f6f6f6;padding:12px;border-radius:8px;white-space:pre-wrap">${esc(body)}</pre><p><a href="${esc(SITE_URL())}/admin">Open admin panel</a></p></div>`);
+        `<div style="font-family:system-ui,Arial;max-width:560px"><h2 style="margin:0 0 8px">👤 New user joined PresetHub</h2><pre style="background:#f6f6f6;padding:12px;border-radius:8px;white-space:pre-wrap">${esc(body)}</pre><p><a href="${esc(adminUrl())}">Open admin panel</a></p></div>`);
     }
     if (severity !== 'info' || type === 'new_user') notifyAdminsInApp(type, title, body.replace(/\n/g, ' · '));
     return { sent: true };

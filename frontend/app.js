@@ -1700,17 +1700,7 @@
     }
   }
 
-  function registerSW() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=3.1.0', { updateViaCache: 'none' }).then(reg => reg.update().catch(() => {})).catch(() => {});
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (sessionStorage.getItem('ph-sw-refreshed') === '1') return;
-        sessionStorage.setItem('ph-sw-refreshed', '1');
-        // Reload to pick up the new service worker, but never while the visitor has a preset, share card or form open.
-        const reloadWhenIdle = () => { if (document.querySelector('#overlay.active')) return setTimeout(reloadWhenIdle, 4000); window.location.reload(); };
-        reloadWhenIdle();
-      });
-    }
+  function setupInstallPrompt() {
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); state.installPrompt = e; });
   }
 
@@ -1718,7 +1708,7 @@
   async function bootstrap() {
     const savedTheme = localStorage.getItem('presethub_theme');
     if (savedTheme === 'dark') document.body.classList.add('dark');
-    registerSW();
+    setupInstallPrompt();
     installExitGuard();
     if (!navigator.onLine) setNetworkState(false, 'Offline — loading your saved PresetHub data');
 

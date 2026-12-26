@@ -1,11 +1,13 @@
-const STATIC_CACHE = 'presethub-static-v25';
+const STATIC_CACHE = 'presethub-static-v26';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [
   '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.5', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.8', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.4', '/shayari/',
-  '/privacy.html', '/terms.html', '/about.html', '/blog.html',
-  '/creator-program.html', '/faq.html', '/contact.html',
-  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.2'
+  '/privacy.html', '/terms.html', '/about.html', '/blog.html', '/community-guidelines.html',
+  '/copyright-policy.html', '/refund-policy.html', '/creator-program.html', '/faq.html', '/contact.html',
+  '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/tools.html',
+  '/presets/', '/presets/featured/', '/presets/latest/', '/security.txt',
+  '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.2', '/sw-register.js?v=3.26.9'
 ];
 
 self.addEventListener('install', e => e.waitUntil(
@@ -64,6 +66,10 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (u.pathname.startsWith('/admin')) return;
+  if (u.origin === self.location.origin && e.request.mode === 'navigate') {
+    e.respondWith(staleWhileRevalidate(e.request, STATIC_CACHE, e).catch(() => caches.match(e.request).then(cached => cached || caches.match('/'))));
+    return;
+  }
 
   if (u.origin === self.location.origin && u.pathname === '/ads-config.js') {
     e.respondWith(fetch(e.request).catch(() => Response.error()));
@@ -76,6 +82,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(networkFirst(e.request, API_CACHE).catch(() => new Response(JSON.stringify({ error: 'Offline. Try again when you are connected.' }), { status: 503, headers: { 'Content-Type': 'application/json' } })));
     return;
   }
+  if (u.origin === self.location.origin && u.pathname.startsWith('/api/')) return;
 
   // Preview/poster assets must remain visible during temporary network loss.
   if (u.pathname.startsWith('/media/') || u.pathname.startsWith('/uploads/') || /\.(?:png|jpe?g|webp|gif|svg|ico)$/i.test(u.pathname)) {
@@ -85,7 +92,10 @@ self.addEventListener('fetch', e => {
 
   e.respondWith(
     caches.match(e.request).then(cached => cached || fetch(e.request).then(r => {
-      if (r.ok && r.type === 'basic') caches.open(STATIC_CACHE).then(c => c.put(e.request, r.clone())).catch(() => {});
+      const cacheControl = r.headers.get('Cache-Control') || '';
+      if (r.ok && r.type === 'basic' && !/(?:^|,)\s*(?:private|no-store)\b/i.test(cacheControl)) {
+        caches.open(STATIC_CACHE).then(c => c.put(e.request, r.clone())).catch(() => {});
+      }
       return r;
     }).catch(() => e.request.mode === 'navigate' ? caches.match('/') : Response.error()))
   );

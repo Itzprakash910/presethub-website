@@ -314,7 +314,7 @@ router.get('/me', softMe, auth, async (req, res) => {
     if (!user) return res.status(404).json({ error: 'User not found' });
     const adminPath = String(process.env.ADMIN_PATH || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
     const out = { ...user, id: user._id.toString(), isPro: isProUser(user), tick: tickForFollowers((user.followers || []).length) };
-    if (user.role === 'admin') out.adminUrl = adminPath.length >= 8 ? '/' + adminPath : '/admin.html';
+    if (user.role === 'admin') out.adminUrl = adminPath.length >= 8 ? '/' + adminPath : '/admin';
     res.json({ success: true, user: out });
   } catch (e) { res.status(500).json({ error: 'Failed' }); }
 });
