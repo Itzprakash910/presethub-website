@@ -129,6 +129,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   console.warn('⚠️  JWT_SECRET short — dev only');
 }
 
+// Intentionally no startup account creation or privilege escalation.
 async function ensureAdminUser() {
   const email = String(process.env.ADMIN_EMAIL || '').toLowerCase().trim();
   const { User } = require('./models');
@@ -436,29 +437,8 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// ============ GRIDFS /media route (unchanged — see original) ============
-app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res, next) => {
-  try {
-    const mongoose = require('mongoose');
-    const { Preset, Order } = require('./models');
-    const { canDownloadPreset } = require('./utils/presetAccess');
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end();
-    const db = mongoose.connection.db;
-    if (!db) return res.status(503).json({ error: 'Database unavailable' });
-    const id = new mongoose.Types.ObjectId(req.params.id);
-    const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: 'presethub_media' });
-    const meta = await db.collection('presethub_media.files').findOne({ _id: id });
-    if (!meta) {
-      const telegramStorage = require('./config/telegramStorage');
-      const telegramFile = await telegramStorage.openTelegramMedia(id.toString());
-      if (!telegramFile) return res.status(404).end();
-      const tm = telegramFile.mech (err) { console.warn(`⚠️ Cannot create ${file}:`, err.message); }
-  }
-}
-
-try { ensureStructure(); } catch (err) { console.error('ensureStructure error:', err); }
-
 // ============ APP CONFIG ============
+{
 app.disable('x-powered-by');
 const SITE_HOST = (() => { try { return new URL(SITE_URL).host.toLowerCase(); } catch (_) { return 'presethub.site'; } })();
 // Number of reverse proxies in front of the app (Render = 1; Cloudflare in front of Render = 2). Wrong value = wrong client IP for rate limits.
@@ -698,6 +678,8 @@ app.use('/api', (req, res, next) => {
   });
   next();
 });
+
+}
 
 // ============ MONGODB GRIDFS MEDIA ============
 // ALL user-uploaded binary data is stored in MongoDB GridFS. There is no

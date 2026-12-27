@@ -187,79 +187,6 @@ async function loadUser(ctx) {
   if (!user) { knownVisitors.add(tid); if (knownVisitors.size > 20000) knownVisitors.clear(); }
   return user || null;
 }
-// Old versions stored a placeholder profile for every visitor. They hold nothing useful, so they are deleted.
-async function purgeLegacyGuestProfiles() {
-  try {
-    const r = await User.deleteMany({ role: 'user', email: /@users\.presethub\.local$/i });
-    if (r && r.deletedCount) console.log(`🧹 Removed ${r.deletedCount} legacy Telegram guest profiles.`);
-    return (r && r.deletedCount) || 0;
-  } catch (e) { console.warn('Guest profile purge failed:', e.message); return 0; }
-}
-async function linkTelegramId(userId, ctx) {
-  const tid = String(ctx.from.id);
-  // Drop the auto-created placeholder and detach any other account that held this Telegram ID.
-  await User.deleteMany({ _id: { $ne: userId }, telegramId: tid, email: /@users\.presethub\.local$/i });
-  await User.updateMany({ _id: { $ne: userId }, telegramId: tid }, { $unset: { telegramId: 1 } });
-  await User.updateOne({ _id: userId }, { $set: { telegramId: tid, telegram: TG_PROFILE(ctx.from), lastActive: new Date() } });
-}
-const unlinkTelegramId = tid => User.updateOne({ telegramId: String(tid) }, { $unset: { telegramId: 1, telegram: 1, token: 1 } });
-
-function adminAllowed(ctx) {
-  return ADMIN_IDS.size === 0 || ADMIN_IDS.has(String(ctx.from.id)) || (ctx.chat && ADMIN_IDS.has(String(ctx.chat.id)));
-}
-async function requireLogin(ctx) {
-  const s = accountState(ctx.dbUser);
-  if (s === 'linked') return true;
-  await toast(ctx);
-  if (s === 'blocked' || s === 'deactivated') {
-    await reply(ctx, `${K.MSG.ACCOUNT_BLOCKED}`, kb([[cb('🆘 Block review माँगें', 'ah:block_review')], [homeBtn()]]));
-  } else {
-    await reply(ctx, `${K.MSG.AUTH_REQUIRED}\n\nLink करने में 1 मिनट लगता है।`, kb([[cb('🔗 Account link करें', 'm:login')], [urlBtn('📝 Sign up', `${SITE_URL}/?action=signup`)], [homeBtn()]]));
-  }
-  return false;
-}
-async function requireAdmin(ctx) {
-  if (!(await requireLogin(ctx))) return false;
-  if (ctx.dbUser.role !== 'admin' || !adminAllowed(ctx)) {
-    await toast(ctx, '⛔ Admin only', true);
-    await reply(ctx, K.MSG.ADMIN_ONLY);
-    adminAlert({ type: 'security', severity: 'warning', title: 'Telegram bot: admin command attempted by a non-admin', fingerprint: `bot-admin-denied:${ctx.from.id}`, throttleMs: 60 * 60 * 1000, email: false, details: { telegramUser: ctx.from.id, username: ctx.from.username || '', role: ctx.dbUser.role, command: cut(ctx.message && ctx.message.text || (ctx.callbackQuery && ctx.callbackQuery.data) || '', 60) } });
-    return false;
-  }
-  return true;
-}
-
-// ====================================================================================
-// Error handling (user message + admin report, same reference code)
-// ====================================================================================
-async function handleError(ctx, err, where) {
-  const info = K.classifyError(err);
-  const ref = K.newRef();
-  stats.recordError(info.code, where, ref, err && err.message);
-  try { await toast(ctx); } catch (_) {}
-  if (info.ignore) return;
-  console.error(`[bot ${ref}] ${where} -> ${info.code}${info.status ? ' ' + info.status : ''}: ${String(err && err.message).slice(0, 200)}`);
-  if (info.report) {
-    adminAlert({
-      type: 'error', severity: info.severity === 'critical' ? 'critical' : 'warning',
-      title: `Telegram bot: ${info.code} in ${where}`, fingerprint: `bot:${info.code}:${where}`, email: info.severity === 'critical',
-      details: { ref, where, code: info.code, httpStatus: info.status || '', telegramUser: ctx.from && ctx.from.id, account: ctx.dbUser && ctx.dbUser.username || '', message: String(err && err.message || '').slice(0, 200), stack: String(err && err.stack || '').split('\n').slice(1, 4).join(' | ').slice(0, 400) }
-    });
-  }
-  let text = info.userMessage || K.MSG.INTERNAL;
-  if (info.detail && !['UPSTREAM_ERROR', 'UPSTREAM_DOWN', 'DB_ERROR', 'INTERNAL'].includes(info.code)) text += `\n<i>${h(info.detail)}</i>`;
-  if (info.code === 'USAGE' && err.extra && err.extra.usage) text += `\n\n<b>Usage:</b> <code>${h(err.extra.usage)}</code>${err.extra.example ? `\n<b>Example:</b> <code>${h(err.extra.example)}</code>` : ''}`;
-  if (info.report) text += `\n\n<code>Ref: ${ref}</code>`;
-  const rows = [];
-  if (info.code === 'AUTH_REQUIRED' || info.code === 'AUTH_EXPIRED') rows.push([cb('🔗 Account link करें', 'm:login')]);
-  rows.push([homeBtn()]);
-  try { await reply(ctx, text, kb(rows)); } catch (_) { /* user may have blocked the bot */ }
-}
-const guard = (where, fn) => async (ctx, ...rest) => {
-  try { return await fn(ctx, ...rest); }
-  catch (err) { return handleError(ctx, err, where); }
-};
-
 // ====================================================================================
 // Welcome, hub, help
 // ====================================================================================
@@ -337,17 +264,6 @@ async function showAccountHub(ctx) {
   await show(ctx, `🏠 <b>My Account</b>\n\n👤 ${h(u.name)} · @${h(u.username || 'user')}\nकिस काम के लिए खोल रहे हैं?`, kb(rows));
 }
 
-const GROUP_TITLES = { browse: '🔍 Browse & Search', account: '👤 My Account', creator: '🎨 Creator Tools', shayari: '✍️ Shayari', pro: '👑 Pro', help: '🆘 Help & Account', admin: '🛠️ Admin' };
-async function showHelp(ctx, p) {
-  const arg = (p.args[0] || '').replace(/^\//, '').toLowerCase();
-  if (arg) {
-    const spec = findSpec(arg);
-    if (!spec || (spec.admin && !(ctx.dbUser && ctx.dbUser.role === 'admin'))) throw new K.BotError('NOT_FOUND', 'यह command मौजूद नहीं है। /help देखें।');
-    return reply(ctx, [`<b>/${spec.name}</b> — ${h(spec.desc)}`, spec.usage ? `\n<b>Usage:</b> <code>${h(spec.usage)}</code>` : '', spec.example ? `<b>Example:</b> <code>${h(spec.example)}</code>` : '', spec.aliases && spec.aliases.length ? `<b>Aliases:</b> ${spec.aliases.map(a => '/' + a).join(', ')}` : '', spec.login ? '🔐 Account link ज़रूरी' : ''].filter(Boolean).join('\n'), kb([[homeBtn()]]));
-  }
-  const isAdmin = ctx.dbUser && ctx.dbUser.role === 'admin' && isLinked(ctx.dbUser) && adminAllowed(ctx);
-  const lines = ['❓ <b>PresetHub Help</b>', 'ज़्यादातर काम buttons से हो जाते हैं। n user || null;
-}
 // Old versions stored a placeholder profile for every visitor. They hold nothing useful, so they are deleted.
 async function purgeLegacyGuestProfiles() {
   try {

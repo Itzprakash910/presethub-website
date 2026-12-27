@@ -5,15 +5,15 @@
 Set these values in the private backend `.env` file or the hosting provider's environment settings (Render: Service → Environment):
 
 ```env
-ADMIN_USERNAME=iamomprakash
-ADMIN_EMAIL=boy7676544@gmail.com
+ADMIN_USERNAME=youradmin
+ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=<a new unique password of at least 16 characters>
 ADMIN_PATH=<a random secret path of at least 20 characters>
 ADMIN_REQUIRE_2FA=on
 JWT_SECRET=<64 random hex characters>
 ```
 
-Do not put real credentials in GitHub, frontend files, screenshots, or chat. The password supplied in the project discussion is shorter than the bootstrap script's 12-character minimum and should not be reused; choose a new, unique password (16+ characters).
+Do not put real credentials in GitHub, frontend files, screenshots, or chat. Choose a new, unique password (16+ characters).
 
 Install backend dependencies, then run `npm run create-admin` from the repository root. The command creates the account only when the email is not already registered; it refuses to promote an existing ordinary account or overwrite an existing admin password. After successful creation, remove `ADMIN_PASSWORD` from the hosting environment and redeploy.
 
