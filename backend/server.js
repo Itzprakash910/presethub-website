@@ -613,21 +613,39 @@ const ADSENSE_CONFIG = {
 };
 SEO_TRACKING_TAG = TRACKING_TAG; // reused by commonSeoHead() for server-rendered pages (consent still decides what loads)
 const PRIVATE_PAGES = new Set(['admin.html', 'creator.html']);
-// Optional secret admin address: with ADMIN_PATH=control-x7k2m9 the panel lives at /control-x7k2m9 and /admin, /admin.html answer 404.
-// (The API is protected by login + 2FA either way; this just hides the door from scanners.)
+// Admin HTML is private too (not merely its API). A valid admin session cookie and
+// an explicitly configured secret path are both required before the HTML is served.
 const ADMIN_PATH = String(process.env.ADMIN_PATH || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
-if (ADMIN_PATH.length >= 8) {
-  app.use((req, res, next) => {
-    if (['/admin', '/admin/', '/admin.html'].includes(String(req.path).toLowerCase())) {
-      securityAlert(req, 'Someone tried the old /admin address (admin URL is hidden)', {}, 'info', 60 * 60 * 1000);
+async function requireAdminPage(req, res, next) {
+  try {
+    const token = String(req.cookies?.ph_auth || '');
+    if (!token || !process.env.JWT_SECRET) return res.status(404).type('text/plain').send('Not found');
+    const jwt = require('jsonwebtoken');
+    const mongoose = require('mongoose');
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (!mongoose.Types.ObjectId.isValid(decoded.id)) return res.status(404).type('text/plain').send('Not found');
+    const { User } = require('./models');
+    const user = await User.findById(decoded.id).select('role adminRole status sessionVersion mfaEnabled').lean();
+    const { adminRoleFor } = require('./utils/permissions');
+    if (!user || user.role !== 'admin' || user.status === 'blocked' || user.status === 'deactivated' ||
+        Number(decoded.ver || 0) !== Number(user.sessionVersion || 0) || !adminRoleFor(user) ||
+        (String(process.env.ADMIN_REQUIRE_2FA || '').toLowerCase() === 'on' && !user.mfaEnabled)) {
       return res.status(404).type('text/plain').send('Not found');
     }
+    res.set({ 'Cache-Control': 'no-store, private', 'Pragma': 'no-cache', 'X-Robots-Tag': 'noindex, nofollow, noarchive' });
     next();
-  });
-  app.get('/' + ADMIN_PATH, (req, res) => {
-    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow, noarchive' });
-    res.sendFile(path.join(frontendRoot, 'admin.html'));
-  });
+  } catch (_) { return res.status(404).type('text/plain').send('Not found'); }
+}
+// Never expose the admin HTML at predictable paths, even when ADMIN_PATH is missing.
+app.use((req, res, next) => {
+  if (['/admin', '/admin/', '/admin.html'].includes(String(req.path).toLowerCase())) {
+    securityAlert(req, 'Attempt to access predictable admin URL', {}, 'info', 60 * 60 * 1000);
+    return res.status(404).type('text/plain').send('Not found');
+  }
+  next();
+});
+if (ADMIN_PATH.length >= 20) {
+  app.get('/' + ADMIN_PATH, requireAdminPage, (req, res) => res.sendFile(path.join(frontendRoot, 'admin.html')));
 }
 // /index.html is the same page as / : send one canonical address to search engines.
 app.use((req, res, next) => {
@@ -735,11 +753,7 @@ for (const page of staticPages) {
   );
 }
 
-app.get('/admin', (req, res) => {
-  const adminPage = path.join(frontendRoot, 'admin.html');
-  if (fs.existsSync(adminPage)) return res.sendFile(adminPage);
-  res.status(404).send('Admin page not found');
-});
+// Predictable /admin route is intentionally disabled; configure ADMIN_PATH (20+ chars).
 
 // ============ HELPERS ============
 function slugify(value) {
@@ -759,7 +773,7 @@ function commonSeoHead({ title, description, canonical, image = `${SITE_URL}/ass
   const safeCanonical = escHtml(canonical);
   const safeImage = escHtml(image);
   const safeKeywords = escHtml(keywords);
-  return '<script src="/ads-config.js" defer></script><script src="/sw-register.js?v=3.26.9" defer></script>' + `<meta name="description" content="${safeDescription}"><meta name="keywords" content="${safeKeywords}"><meta name="author" content="${SITE_CREATOR}"><meta name="creator" content="${SITE_CREATOR}"><meta name="publisher" content="PresetHub"><meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#d4a373"><meta name="application-name" content="PresetHub"><meta property="og:site_name" content="PresetHub"><meta property="og:type" content="${escHtml(type)}"><meta property="og:locale" content="hi_IN"><meta property="og:locale:alternate" content="en_IN"><meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${safeDescription}"><meta property="og:url" content="${safeCanonical}"><meta property="og:image" content="${safeImage}"><meta property="og:image:secure_url" content="${safeImage}"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="PresetHub"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${safeTitle}"><meta name="twitter:description" content="${safeDescription}"><meta name="twitter:image" content="${safeImage}"><link rel="canonical" href="${safeCanonical}"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="48x48" href="/assets/icons/icon-48.png"><link rel="icon" type="image/png" sizes="96x96" href="/assets/icons/icon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json"><link rel="alternate" hreflang="en-IN" href="${safeCanonical}"><link rel="alternate" hreflang="x-default" href="${safeCanonical}"><meta name="googlebot" content="index,follow,max-image-preview:large,max-snippet:-1"><meta name="color-scheme" content="light dark"><link rel="stylesheet" href="${ICONS_CSS}"><link rel="stylesheet" href="/style.css?v=3.26.5"><link rel="me" href="${SITE_SOCIAL}">${tracking ? SEO_TRACKING_TAG : ''}`;
+  return '<script src="/ads-config.js" defer></script><script src="/sw-register.js?v=3.26.9" defer></script>' + `<meta name="description" content="${safeDescription}"><meta name="keywords" content="${safeKeywords}"><meta name="author" content="${SITE_CREATOR}"><meta name="creator" content="${SITE_CREATOR}"><meta name="publisher" content="PresetHub"><meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="theme-color" content="#d4a373"><meta name="application-name" content="PresetHub"><meta property="og:site_name" content="PresetHub"><meta property="og:type" content="${escHtml(type)}"><meta property="og:locale" content="hi_IN"><meta property="og:locale:alternate" content="en_IN"><meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${safeDescription}"><meta property="og:url" content="${safeCanonical}"><meta property="og:image" content="${safeImage}"><meta property="og:image:secure_url" content="${safeImage}"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="PresetHub"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${safeTitle}"><meta name="twitter:description" content="${safeDescription}"><meta name="twitter:image" content="${safeImage}"><link rel="canonical" href="${safeCanonical}"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="48x48" href="/assets/icons/icon-48.png"><link rel="icon" type="image/png" sizes="96x96" href="/assets/icons/icon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json"><link rel="alternate" hreflang="en-IN" href="${safeCanonical}"><link rel="alternate" hreflang="x-default" href="${safeCanonical}"><meta name="googlebot" content="index,follow,max-image-preview:large,max-snippet:-1"><meta name="color-scheme" content="light dark"><link rel="stylesheet" href="${ICONS_CSS}"><link rel="stylesheet" href="/style.css?v=3.26.6"><link rel="me" href="${SITE_SOCIAL}">${tracking ? SEO_TRACKING_TAG : ''}`;
 }
 
 function adsenseHead() {

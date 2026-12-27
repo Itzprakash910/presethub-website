@@ -9,6 +9,7 @@ const { User } = require('./models');
     const deletePlaceholders = process.argv.includes('--delete-placeholder-admins');
     const migrateLegacyRole = process.argv.includes('--migrate-legacy-role');
     const email = String(process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+    const configuredUsername = String(process.env.ADMIN_USERNAME || '').trim().toLowerCase();
     const password = String(process.env.ADMIN_PASSWORD || '');
     await connectDB();
     if (deletePlaceholders) {
@@ -29,8 +30,9 @@ const { User } = require('./models');
       process.exit(0);
     }
     if (!email) throw new Error('Set ADMIN_EMAIL');
+    if (!/^[a-z0-9_]{3,24}$/.test(configuredUsername)) throw new Error('Set ADMIN_USERNAME (3-24 lowercase letters, numbers or underscores)');
     let user = await User.findOne({ email });
-    const usernameBase = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 24) || 'admin';
+    const usernameBase = configuredUsername;
     if (user && user.role !== 'admin') throw new Error('The configured email already belongs to a non-admin account. Refusing automatic privilege escalation; verify ownership and use a separate admin email.');
     if (user && migrateLegacyRole) {
       if (user.adminRole) throw new Error('This admin already has an admin role; no changes were made.');
@@ -43,9 +45,8 @@ const { User } = require('./models');
     if (!user) {
       if (!password) throw new Error('Set ADMIN_PASSWORD');
       if (password.length < 12) throw new Error('ADMIN_PASSWORD must be at least 12 characters');
-      let username = usernameBase;
-      for (let i = 1; await User.exists({ username }) && i < 1000; i++) username = `${usernameBase}${i}`;
-      user = new User({ email, username, name: 'PresetHub Admin', role: 'admin', adminRole: 'super', verified: true, status: 'active' });
+      if (await User.exists({ username: usernameBase })) throw new Error('ADMIN_USERNAME is already in use; choose a unique username.');
+      user = new User({ email, username: usernameBase, name: 'PresetHub Admin', role: 'admin', adminRole: 'super', verified: true, status: 'active' });
     } else {
       throw new Error('An admin account with this email already exists. Use the admin panel password-reset flow instead of overwriting its password from an environment variable. For an older admin with no role, run this command with --migrate-legacy-role after verifying the account.');
     }
