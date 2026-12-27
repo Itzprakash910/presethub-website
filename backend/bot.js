@@ -346,6 +346,167 @@ async function showHelp(ctx, p) {
     return reply(ctx, [`<b>/${spec.name}</b> — ${h(spec.desc)}`, spec.usage ? `\n<b>Usage:</b> <code>${h(spec.usage)}</code>` : '', spec.example ? `<b>Example:</b> <code>${h(spec.example)}</code>` : '', spec.aliases && spec.aliases.length ? `<b>Aliases:</b> ${spec.aliases.map(a => '/' + a).join(', ')}` : '', spec.login ? '🔐 Account link ज़रूरी' : ''].filter(Boolean).join('\n'), kb([[homeBtn()]]));
   }
   const isAdmin = ctx.dbUser && ctx.dbUser.role === 'admin' && isLinked(ctx.dbUser) && adminAllowed(ctx);
+  const lines = ['❓ <b>PresetHub Help</b>', 'ज़्यादातर काम buttons से हो जाते हैं। n user || null;
+}
+// Old versions stored a placeholder profile for every visitor. They hold nothing useful, so they are deleted.
+async function purgeLegacyGuestProfiles() {
+  try {
+    const r = await User.deleteMany({ role: 'user', email: /@users\.presethub\.local$/i });
+    if (r && r.deletedCount) console.log(`🧹 Removed ${r.deletedCount} legacy Telegram guest profiles.`);
+    return (r && r.deletedCount) || 0;
+  } catch (e) { console.warn('Guest profile purge failed:', e.message); return 0; }
+}
+async function linkTelegramId(userId, ctx) {
+  const tid = String(ctx.from.id);
+  // Drop the auto-created placeholder and detach any other account that held this Telegram ID.
+  await User.deleteMany({ _id: { $ne: userId }, telegramId: tid, email: /@users\.presethub\.local$/i });
+  await User.updateMany({ _id: { $ne: userId }, telegramId: tid }, { $unset: { telegramId: 1 } });
+  await User.updateOne({ _id: userId }, { $set: { telegramId: tid, telegram: TG_PROFILE(ctx.from), lastActive: new Date() } });
+}
+const unlinkTelegramId = tid => User.updateOne({ telegramId: String(tid) }, { $unset: { telegramId: 1, telegram: 1, token: 1 } });
+
+function adminAllowed(ctx) {
+  return ADMIN_IDS.size === 0 || ADMIN_IDS.has(String(ctx.from.id)) || (ctx.chat && ADMIN_IDS.has(String(ctx.chat.id)));
+}
+async function requireLogin(ctx) {
+  const s = accountState(ctx.dbUser);
+  if (s === 'linked') return true;
+  await toast(ctx);
+  if (s === 'blocked' || s === 'deactivated') {
+    await reply(ctx, `${K.MSG.ACCOUNT_BLOCKED}`, kb([[cb('🆘 Block review माँगें', 'ah:block_review')], [homeBtn()]]));
+  } else {
+    await reply(ctx, `${K.MSG.AUTH_REQUIRED}\n\nLink करने में 1 मिनट लगता है।`, kb([[cb('🔗 Account link करें', 'm:login')], [urlBtn('📝 Sign up', `${SITE_URL}/?action=signup`)], [homeBtn()]]));
+  }
+  return false;
+}
+async function requireAdmin(ctx) {
+  if (!(await requireLogin(ctx))) return false;
+  if (ctx.dbUser.role !== 'admin' || !adminAllowed(ctx)) {
+    await toast(ctx, '⛔ Admin only', true);
+    await reply(ctx, K.MSG.ADMIN_ONLY);
+    adminAlert({ type: 'security', severity: 'warning', title: 'Telegram bot: admin command attempted by a non-admin', fingerprint: `bot-admin-denied:${ctx.from.id}`, throttleMs: 60 * 60 * 1000, email: false, details: { telegramUser: ctx.from.id, username: ctx.from.username || '', role: ctx.dbUser.role, command: cut(ctx.message && ctx.message.text || (ctx.callbackQuery && ctx.callbackQuery.data) || '', 60) } });
+    return false;
+  }
+  return true;
+}
+
+// ====================================================================================
+// Error handling (user message + admin report, same reference code)
+// ====================================================================================
+async function handleError(ctx, err, where) {
+  const info = K.classifyError(err);
+  const ref = K.newRef();
+  stats.recordError(info.code, where, ref, err && err.message);
+  try { await toast(ctx); } catch (_) {}
+  if (info.ignore) return;
+  console.error(`[bot ${ref}] ${where} -> ${info.code}${info.status ? ' ' + info.status : ''}: ${String(err && err.message).slice(0, 200)}`);
+  if (info.report) {
+    adminAlert({
+      type: 'error', severity: info.severity === 'critical' ? 'critical' : 'warning',
+      title: `Telegram bot: ${info.code} in ${where}`, fingerprint: `bot:${info.code}:${where}`, email: info.severity === 'critical',
+      details: { ref, where, code: info.code, httpStatus: info.status || '', telegramUser: ctx.from && ctx.from.id, account: ctx.dbUser && ctx.dbUser.username || '', message: String(err && err.message || '').slice(0, 200), stack: String(err && err.stack || '').split('\n').slice(1, 4).join(' | ').slice(0, 400) }
+    });
+  }
+  let text = info.userMessage || K.MSG.INTERNAL;
+  if (info.detail && !['UPSTREAM_ERROR', 'UPSTREAM_DOWN', 'DB_ERROR', 'INTERNAL'].includes(info.code)) text += `\n<i>${h(info.detail)}</i>`;
+  if (info.code === 'USAGE' && err.extra && err.extra.usage) text += `\n\n<b>Usage:</b> <code>${h(err.extra.usage)}</code>${err.extra.example ? `\n<b>Example:</b> <code>${h(err.extra.example)}</code>` : ''}`;
+  if (info.report) text += `\n\n<code>Ref: ${ref}</code>`;
+  const rows = [];
+  if (info.code === 'AUTH_REQUIRED' || info.code === 'AUTH_EXPIRED') rows.push([cb('🔗 Account link करें', 'm:login')]);
+  rows.push([homeBtn()]);
+  try { await reply(ctx, text, kb(rows)); } catch (_) { /* user may have blocked the bot */ }
+}
+const guard = (where, fn) => async (ctx, ...rest) => {
+  try { return await fn(ctx, ...rest); }
+  catch (err) { return handleError(ctx, err, where); }
+};
+
+// ====================================================================================
+// Welcome, hub, help
+// ====================================================================================
+async function sendWelcome(ctx, payload = '') {
+  const state = accountState(ctx.dbUser);
+  const name = h(clean(ctx.from.first_name || 'दोस्त', 40));
+  if (/^preset_[a-f0-9]{24}$/i.test(payload)) return sendPresetCard(ctx, payload.slice(7));
+
+  const feats = [
+    '🔍 Presets खोजें, preview देखें और download करें',
+    '🔥 Trending, नए और free presets',
+    '✍️ Shayari पढ़ें, copy और share करें',
+    '📤 अपने presets upload करें और कमाएँ',
+    '👑 Pro: ads नहीं, Pro badge, bulk download और priority support'
+  ];
+  let text, rows;
+  if (state === 'linked') {
+    text = [`🎨 <b>वापसी पर स्वागत है, ${name}!</b>`, '', 'आपका account linked है। नीचे से सीधे काम शुरू करें 👇', '', ...feats.slice(0, 3).map(x => '• ' + x)].join('\n');
+    rows = [
+      [cb('🏠 My Account', 'm:account'), cb('🔍 Search', 'm:search')],
+      [cb('🆕 Latest', 'm:latest'), cb('🔥 Trending', 'm:trending')],
+      [cb('📤 Upload', 'm:upload'), cb('✍️ Shayari', 'm:shayari')],
+      [cb('👑 Pro', 'm:pro'), cb('❓ Help', 'm:help')]
+    ];
+    if (ctx.dbUser.role === 'admin' && adminAllowed(ctx)) rows.push([cb('🛠️ Admin Panel', 'm:admin')]);
+  } else if (state === 'blocked' || state === 'deactivated') {
+    text = [`🎨 <b>PresetHub</b>`, '', K.MSG.ACCOUNT_BLOCKED].join('\n');
+    rows = [[cb('🆘 Block review माँगें', 'ah:block_review')], [urlBtn('🌐 Website', SITE_URL)]];
+  } else {
+    text = [
+      `🎨 <b>PresetHub में आपका स्वागत है, ${name}!</b>`, '',
+      'Lightroom presets, shayari और creator tools — सब एक जगह।', '',
+      '<b>आप यहाँ क्या कर सकते हैं</b>', ...feats, '',
+      '🔐 Download, upload और account tools के लिए पहले अपना account link करें (सिर्फ 1 मिनट)।', '',
+      '🔒 Account link किए बिना हम आपका कोई profile store नहीं करते। Details: /privacy'
+    ].join('\n');
+    rows = [
+      [cb('🔗 Account link करें', 'm:login'), urlBtn('📝 Sign up', `${SITE_URL}/?action=signup`)],
+      [cb('🆕 Presets देखें', 'm:latest'), cb('🔥 Trending', 'm:trending')],
+      [cb('✍️ Shayari', 'm:shayari'), cb('👑 Pro', 'm:pro')],
+      [cb('❓ Help', 'm:help'), cb('🔒 Privacy', 'm:privacy')],
+      [urlBtn('🌐 Website', SITE_URL)]
+    ];
+  }
+  await reply(ctx, text, kb(rows));
+  await reply(ctx, '👇 नीचे का menu हमेशा उपलब्ध है। Preset का नाम सीधे लिखकर भी search कर सकते हैं।', mainMenu(ctx.dbUser));
+  if (ctx.state.newUser && ADMIN_CHAT_ID && String(ctx.chat.id) !== ADMIN_CHAT_ID) {
+    adminAlert({ type: 'new_user', severity: 'info', title: 'New Telegram bot visitor', fingerprint: `bot-new:${ctx.from.id}`, throttleMs: 30 * 24 * 60 * 60 * 1000, email: false, details: { note: 'No personal data is stored for visitors who do not link an account.' } });
+  }
+}
+
+async function showHub(ctx) {
+  if (isLinked(ctx.dbUser)) return showAccountHub(ctx);
+  await show(ctx, '🏠 <b>PresetHub Menu</b>\n\nBrowse करने के लिए account की ज़रूरत नहीं। Download, upload और account tools के लिए link करें।', kb([
+    [cb('🔍 Search', 'm:search'), cb('🆕 Latest', 'm:latest')],
+    [cb('🔥 Trending', 'm:trending'), cb('🆓 Free', 'm:free')],
+    [cb('📂 Categories', 'm:categories'), cb('🏆 Top creators', 'm:top')],
+    [cb('✍️ Shayari', 'm:shayari'), cb('👑 Pro', 'm:pro')],
+    [cb('🔗 Account link करें', 'm:login'), cb('❓ Help', 'm:help')]
+  ]));
+}
+async function showAccountHub(ctx) {
+  if (!(await requireLogin(ctx))) return;
+  const u = ctx.dbUser;
+  const rows = [
+    [cb('📊 Dashboard', 'm:dashboard'), cb('👤 Profile', 'm:profile')],
+    [cb('📦 My Presets', 'm:mypresets'), cb('⬇️ Downloads', 'm:downloads')],
+    [cb('🔖 Saved', 'm:wishlist'), cb('🛒 Orders', 'm:myorders')],
+    [cb('🔔 Notifications', 'm:notifications'), cb('💰 Earnings', 'm:earnings')],
+    [cb('👑 Subscription', 'm:subscription'), cb('🎁 Referral', 'm:referral')],
+    [cb('📤 Upload', 'm:upload'), cb('🆘 Account help', 'm:accounthelp')],
+    [cb('🔌 Unlink Telegram', 'm:logout'), cb('🔍 Search', 'm:search')]
+  ];
+  if (u.role === 'admin' && adminAllowed(ctx)) rows.push([cb('🛠️ Admin Panel', 'm:admin')]);
+  await show(ctx, `🏠 <b>My Account</b>\n\n👤 ${h(u.name)} · @${h(u.username || 'user')}\nकिस काम के लिए खोल रहे हैं?`, kb(rows));
+}
+
+const GROUP_TITLES = { browse: '🔍 Browse & Search', account: '👤 My Account', creator: '🎨 Creator Tools', shayari: '✍️ Shayari', pro: '👑 Pro', help: '🆘 Help & Account', admin: '🛠️ Admin' };
+async function showHelp(ctx, p) {
+  const arg = (p.args[0] || '').replace(/^\//, '').toLowerCase();
+  if (arg) {
+    const spec = findSpec(arg);
+    if (!spec || (spec.admin && !(ctx.dbUser && ctx.dbUser.role === 'admin'))) throw new K.BotError('NOT_FOUND', 'यह command मौजूद नहीं है। /help देखें।');
+    return reply(ctx, [`<b>/${spec.name}</b> — ${h(spec.desc)}`, spec.usage ? `\n<b>Usage:</b> <code>${h(spec.usage)}</code>` : '', spec.example ? `<b>Example:</b> <code>${h(spec.example)}</code>` : '', spec.aliases && spec.aliases.length ? `<b>Aliases:</b> ${spec.aliases.map(a => '/' + a).join(', ')}` : '', spec.login ? '🔐 Account link ज़रूरी' : ''].filter(Boolean).join('\n'), kb([[homeBtn()]]));
+  }
+  const isAdmin = ctx.dbUser && ctx.dbUser.role === 'admin' && isLinked(ctx.dbUser) && adminAllowed(ctx);
   const lines = ['❓ <b>PresetHub Help</b>', 'ज़्यादातर काम buttons से हो जाते हैं। Commands भी चलते हैं:', ''];
   for (const g of Object.keys(GROUP_TITLES)) {
     if (g === 'admin' && !isAdmin) continue;
