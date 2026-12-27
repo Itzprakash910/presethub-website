@@ -1,34 +1,17 @@
 // ============================================================
-// Monetag Ad Service Worker — 3 Zones
-// (Ye lines sabse upar rehni chahiye, Monetag docs ke mutabik)
+// Monetag — Vignette Banner (Robust tag, zone 12578638)
+// MUST be at the top: options must be set before importScripts runs.
+// Verify domain + zoneId from Monetag dashboard if the banner doesn't appear.
 // ============================================================
-
-// Zone 1 — 5gvci.com
-self.options = {
-  domain: "5gvci.com",
-  zoneId: 12578514
-};
-self.lary = "";
-importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
-
-// Zone 2 — 3nbf4.com (zoneId 12578557)
 self.options = {
   domain: "3nbf4.com",
-  zoneId: 12578557
-};
-self.lary = "";
-importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
-
-// Zone 3 — 3nbf4.com (zoneId 12578639)
-self.options = {
-  domain: "3nbf4.com",
-  zoneId: 12578639
+  zoneId: 12578638
 };
 self.lary = "";
 importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
 
 // ============================================================
-// PresetHub Service Worker (original code)
+// PresetHub Service Worker (original — unchanged below)
 // ============================================================
 const STATIC_CACHE = 'presethub-static-v27';
 const API_CACHE = 'presethub-api-v8';
@@ -102,26 +85,19 @@ self.addEventListener('fetch', e => {
     e.respondWith(staleWhileRevalidate(e.request, STATIC_CACHE, e).catch(() => caches.match(e.request).then(cached => cached || caches.match('/'))));
     return;
   }
-
   if (u.origin === self.location.origin && u.pathname === '/ads-config.js') {
     e.respondWith(fetch(e.request).catch(() => Response.error()));
     return;
   }
-
-  // Only PUBLIC API responses are cached (allowlist). Private data (creator earnings, payout details, notifications,
-  // feed, paid preset files) must never be stored on the device, where another user of the same browser could read it offline.
   if (u.origin === self.location.origin && isPublicApi(u.pathname)) {
     e.respondWith(networkFirst(e.request, API_CACHE).catch(() => new Response(JSON.stringify({ error: 'Offline. Try again when you are connected.' }), { status: 503, headers: { 'Content-Type': 'application/json' } })));
     return;
   }
   if (u.origin === self.location.origin && u.pathname.startsWith('/api/')) return;
-
-  // Preview/poster assets must remain visible during temporary network loss.
   if (u.pathname.startsWith('/media/') || u.pathname.startsWith('/uploads/') || /\.(?:png|jpe?g|webp|gif|svg|ico)$/i.test(u.pathname)) {
     e.respondWith(staleWhileRevalidate(e.request, IMAGE_CACHE, e, u.pathname.startsWith('/media/')).catch(() => caches.match(e.request)));
     return;
   }
-
   e.respondWith(
     caches.match(e.request).then(cached => cached || fetch(e.request).then(r => {
       const cacheControl = r.headers.get('Cache-Control') || '';
