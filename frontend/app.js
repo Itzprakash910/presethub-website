@@ -1853,6 +1853,27 @@
     requestExit(null);
   });
 
+  const prefetchedFooterDestinations = new Set();
+  function prefetchFooterDestination(e) {
+    if (!(e.target instanceof Element)) return;
+    const link = e.target.closest('footer.site-footer a[href]');
+    if (!link || link.hasAttribute('download') || link.hasAttribute('data-cookie-settings')) return;
+    if (navigator.connection?.saveData) return;
+    const destination = new URL(link.href, location.href);
+    if (destination.origin !== location.origin ||
+        (destination.pathname === location.pathname && destination.search === location.search)) return;
+    const href = `${destination.pathname}${destination.search}`;
+    if (prefetchedFooterDestinations.has(href)) return;
+    prefetchedFooterDestinations.add(href);
+    const hint = document.createElement('link');
+    hint.rel = 'prefetch';
+    hint.href = href;
+    document.head.appendChild(hint);
+  }
+  document.addEventListener('pointerover', prefetchFooterDestination, { passive: true });
+  document.addEventListener('focusin', prefetchFooterDestination);
+  document.addEventListener('touchstart', prefetchFooterDestination, { passive: true });
+
   // ============ GLOBAL CLICK HANDLER ============
   document.addEventListener('click', async e => {
     const link = e.target.closest('a[href]');
