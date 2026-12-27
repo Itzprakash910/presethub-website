@@ -186,7 +186,12 @@
       state.pendingUploads.delete(record.id);
       hideUploadProgress(700);
       if (record.kind === 'preset') { toast('Preset is live now 🎉'); await loadPresets(true, true); await loadFeatured(true); refreshUnreadNotifications(); }
-      else { state.user = { ...state.user, avatar: r.avatar }; updateAuthUI(); toast('Profile image updated'); }
+      else {
+        state.user = { ...state.user, avatar: r.avatar };
+        updateAuthUI();
+        updateProfileAvatarPreview(r.avatar);
+        toast('Profile image updated');
+      }
       return true;
     } catch (e) {
       state.pendingUploads.delete(record.id);
@@ -1189,12 +1194,22 @@
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  function updateProfileAvatarPreview(url) {
+    const preview = $('.profile-avatar-preview');
+    if (preview) {
+      if (preview.dataset.previewUrl) URL.revokeObjectURL(preview.dataset.previewUrl);
+      delete preview.dataset.previewUrl;
+      preview.innerHTML = url ? imgTag(url, 'Current profile image', '', 320) : '<i class="fas fa-user"></i>';
+    }
+    const status = $('#profileAvatarStatus');
+    if (status) status.textContent = 'Profile photo saved.';
+  }
   async function editProfileModal() {
     if (!requireAuth()) return;
     const u = state.user;
     openModal(`<div class="profile-edit-panel"><span class="eyebrow">ACCOUNT SETTINGS</span><h2>Edit profile</h2><form id="profileForm">
       <div class="form-grid"><div class="form-group"><label>Name</label><input name="name" value="${esc(u.name || '')}" maxlength="50"></div><div class="form-group"><label>Username</label><input name="username" value="${esc(u.username || '')}" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"></div></div>
-      <div class="profile-avatar-upload"><div class="profile-avatar-preview">${u.avatar ? imgTag(u.avatar, 'Current profile image', '', 320) : '<i class="fas fa-user"></i>'}</div><div class="form-group"><label>Profile image</label><input name="avatarFile" id="profileAvatarFile" type="file" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG or WEBP · max 5MB. Upload continues/resumes if you leave the page.</small></div></div>
+      <div class="profile-avatar-upload"><div class="profile-avatar-preview">${u.avatar ? imgTag(u.avatar, 'Current profile image', '', 320) : '<i class="fas fa-user"></i>'}</div><div class="form-group"><label for="profileAvatarFile">Profile image</label><input name="avatarFile" id="profileAvatarFile" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small id="profileAvatarStatus" aria-live="polite">JPG, PNG or WEBP · max 5MB.</small></div></div>
       <div class="form-group"><label>Bio</label><textarea name="bio" maxlength="500">${esc(u.bio || '')}</textarea></div>
       <div class="form-grid"><div class="form-group"><label><i class="fab fa-instagram"></i> Instagram</label><input name="instagram" value="${esc(u.socialLinks?.instagram || '')}" placeholder="https://instagram.com/username"></div><div class="form-group"><label><i class="fab fa-youtube"></i> YouTube</label><input name="youtube" value="${esc(u.socialLinks?.youtube || '')}" placeholder="https://youtube.com/@username"></div><div class="form-group"><label><i class="fab fa-x-twitter"></i> X / Twitter</label><input name="twitter" value="${esc(u.socialLinks?.twitter || '')}" placeholder="https://x.com/username"></div><div class="form-group"><label><i class="fas fa-globe"></i> Website</label><input name="website" value="${esc(u.socialLinks?.website || '')}" placeholder="https://example.com"></div></div>
       <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> Save profile</button></form></div>`);
@@ -1637,11 +1652,10 @@
     const u = state.user;
     const items = u ? [
       ...(u.role === 'admin' ? [['fa-crown','Admin Panel','admin-panel']] : []),
-      ['fa-fire', `${state.user?.streakCurrent || 0}-day streak · Check in`, 'daily-streak'], ['fa-chart-line', 'My dashboard', 'my-dashboard'], ['fa-crown', state.user?.isPro ? 'Pro Active' : 'Go Pro','pro'], ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-cloud-arrow-up','Upload Preset','upload'], ['fa-user','Profile','my-profile'], ['fa-paper-plane','Telegram link code','telegram-link'], ['fa-download','Download my data','my-data'], ['fa-pen','Edit Profile','edit-profile'],
+      ['fa-fire', `${state.user?.streakCurrent || 0}-day streak · Check in`, 'daily-streak'], ['fa-chart-line', 'My dashboard', 'my-dashboard'], ['fa-crown', state.user?.isPro ? 'Pro Active' : 'Go Pro','pro'], ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-cloud-arrow-up','Upload Preset','upload'], ['fa-user','Profile','my-profile'], ['fa-paper-plane','Telegram link code','telegram-link'],
       ['fa-heart','Wishlist','wishlist-page'], ['fa-download','Downloads','downloads'], ['fa-bell','Notifications','notifications'],
-      ['fa-message','Messages','messages'], ['fa-link','Share Links','my-shares'], ['fa-key','Change Password','change-password'],
-      ...(u.emailVerified === false ? [['fa-envelope-circle-check','Verify your email','resend-verification']] : []),
-      ['fa-shield-halved','Enable Notifications','enable-notifications'], ['fa-life-ring','Account Help','account-help'], ['fa-moon','Theme','theme'],
+      ['fa-message','Messages','messages'], ['fa-link','Share Links','my-shares'],
+      ['fa-gear','Settings & Security','settings'],
       ['fa-circle-info','About PresetHub','site-about'], ['fa-circle-question','FAQ','site-faq'], ['fa-right-from-bracket','Log out','logout'], ['fa-user-xmark','Delete Account','delete-account']
     ] : [
       ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-download','Install PresetHub','install'], ['fa-moon','Theme','theme'], ['fa-right-to-bracket','Log in','login'], ['fa-user-plus','Create Account','signup'],
@@ -1652,7 +1666,30 @@
 
   function showSettingsMenu() {
     if (!requireAuth()) return;
-    openModal(`<div class="settings-menu"><span class="eyebrow">PRESETHUB SETTINGS</span><h2>Settings</h2><div class="settings-menu-grid"><button class="menu-action" data-action="edit-profile"><i class="fas fa-user-pen"></i><span>Edit profile</span></button><button class="menu-action" data-action="theme"><i class="fas fa-moon"></i><span>Theme</span></button><button class="menu-action" data-action="notifications"><i class="fas fa-bell"></i><span>Notifications</span></button><button class="menu-action" data-action="messages"><i class="fas fa-message"></i><span>Messages</span></button></div></div>`);
+    const emailStatus = state.user.emailVerified === false
+      ? `<button class="menu-action" data-action="resend-verification"><i class="fas fa-envelope-circle-check"></i><span>Verify email</span></button>`
+      : `<div class="settings-status"><i class="fas fa-circle-check" aria-hidden="true"></i><span>Email verified</span></div>`;
+    openModal(`<div class="settings-menu">
+      <span class="eyebrow">ACCOUNT PREFERENCES</span><h2>Settings &amp; Security</h2>
+      <section class="settings-group" aria-labelledby="settings-preferences-title">
+        <h3 id="settings-preferences-title">Preferences</h3>
+        <div class="settings-menu-grid">
+          <button type="button" class="menu-action" data-action="theme"><i class="fas fa-moon"></i><span>Toggle theme</span></button>
+          <button type="button" class="menu-action" data-action="enable-notifications"><i class="fas fa-bell"></i><span>Browser notifications</span></button>
+          <button type="button" class="menu-action" data-action="notifications"><i class="fas fa-inbox"></i><span>View notifications</span></button>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-security-title">
+        <h3 id="settings-security-title">Account &amp; security</h3>
+        <div class="settings-menu-grid">
+          <button type="button" class="menu-action" data-action="edit-profile"><i class="fas fa-user-pen"></i><span>Edit profile</span></button>
+          <button type="button" class="menu-action" data-action="change-password"><i class="fas fa-key"></i><span>Change password</span></button>
+          ${emailStatus}
+          <button type="button" class="menu-action" data-action="my-data"><i class="fas fa-file-arrow-down"></i><span>Download my data</span></button>
+          <button type="button" class="menu-action" data-action="account-help"><i class="fas fa-life-ring"></i><span>Account help</span></button>
+        </div>
+      </section>
+    </div>`);
   }
 
   function requestExit(destination = null) {
@@ -1977,6 +2014,36 @@
   });
 
   // ============ GLOBAL SUBMIT HANDLER ============
+  document.addEventListener('change', e => {
+    const input = e.target;
+    if (input.id !== 'profileAvatarFile') return;
+    const file = input.files?.[0];
+    if (!file) return;
+    const status = $('#profileAvatarStatus');
+    const preview = $('.profile-avatar-preview');
+    if (file.size > 5 * 1024 * 1024) {
+      input.value = '';
+      if (status) status.textContent = 'Photo must be 5MB or smaller.';
+      toast('Profile image must be 5MB or smaller.', 'error');
+      return;
+    }
+    if (file.type && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      input.value = '';
+      if (status) status.textContent = 'Choose a JPG, PNG or WEBP image.';
+      toast('Only JPG, PNG or WEBP images are allowed.', 'error');
+      return;
+    }
+    if (preview) {
+      const previousUrl = preview.dataset.previewUrl;
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      const url = URL.createObjectURL(file);
+      preview.dataset.previewUrl = url;
+      const img = document.createElement('img');
+      img.src = url; img.alt = 'Selected profile image preview';
+      preview.replaceChildren(img);
+    }
+    if (status) status.textContent = `${file.name} · ${(file.size / (1024 * 1024)).toFixed(2)} MB · ready to upload`;
+  });
   document.addEventListener('submit', async e => {
     if (e.target.id === 'searchForm') {
       e.preventDefault();
@@ -2004,7 +2071,24 @@
         localStorage.removeItem('presethub_pending_profile'); state.user = r.user; updateAuthUI();
         if (avatarFile instanceof File && avatarFile.size) {
           const id=makeId(); const record={id,kind:'avatar',method:'PUT',path:'/users/me/avatar',token:state.token,name:'profile image',fields:[],files:[{field:'avatar',file:avatarFile}]};
-          await queuePut(record); await processQueuedUpload(record,true);
+          try {
+            await queuePut(record);
+            await processQueuedUpload(record, true);
+          } catch (queueError) {
+            console.warn('Profile image could not be queued; trying direct upload:', queueError.message);
+            try {
+              uploadProgress('Uploading profile image', 1, 'fa-image');
+              const uploaded = await xhrUpload('PUT', record.path, buildFormData(record), state.token, p => uploadProgress('Uploading profile image', p, 'fa-image'));
+              state.user = { ...state.user, avatar: uploaded.avatar };
+              updateAuthUI();
+              updateProfileAvatarPreview(uploaded.avatar);
+              hideUploadProgress(700);
+              toast('Profile image updated');
+            } catch (uploadError) {
+              hideUploadProgress(1200);
+              toast(`Profile details saved, but the photo could not be uploaded: ${uploadError.message}`, 'error', 7000);
+            }
+          }
         } else toast('Profile updated');
       } catch (err) {
         if (err.status === 409 && err.code === 'PROFILE_CONFLICT') {
@@ -2015,7 +2099,7 @@
           Promise.resolve(openAccount()).catch(() => {});
           return;
         }
-        toast(err.message || 'Profile update failed. Your changes are saved and will retry when you return.', 'error');
+        toast(err.message || 'Profile update failed.', 'error');
       }
       return;
     }

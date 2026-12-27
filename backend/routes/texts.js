@@ -69,7 +69,7 @@ router.get('/', optionalAuth, async (req, res) => {
     filter.$or = [{ title: rx }, { text: rx }, { tags: rx }, { author: rx }];
   }
   const sort = req.query.sort === 'popular' ? { copies: -1, shares: -1, views: -1, _id: -1 } : { createdAt: -1, _id: -1 };
-  const plainList = page === 1 && !q && !req.query.category && !req.query.author;
+  const plainList = page === 1 && !q && !req.query.category && !req.query.author && !req.query.language;
   const boostedTexts = plainList ? await TextPost.find({ status: 'approved', boostUntil: { $gt: new Date() } }).sort({ boostUntil: -1 }).limit(4).lean() : [];
   if (boostedTexts.length) filter._id = { $nin: boostedTexts.map(b => b._id) };
   const [rawItems, total] = await Promise.all([

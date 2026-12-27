@@ -1237,6 +1237,7 @@ body.dark .btn-danger{background:#6f2f2f;color:#fff;border-color:#914343}body.da
 .profile-mini .avatar-shell{width:44px;height:44px;flex:0 0 44px}
 .settings-menu{max-width:620px;margin:0 auto}
 .settings-menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
+.settings-group{margin-top:22px}.settings-group h3{margin:0;color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em}.settings-status{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid var(--border);border-radius:13px;background:var(--input-bg);color:var(--text);font-weight:700}.settings-status i{width:20px;text-align:center;color:#27834a}
 .modal .close{min-width:44px;min-height:44px;padding:0!important;display:grid!important;place-items:center!important;border-width:1px!important;font-weight:900!important;opacity:1!important}
 @media(max-width:720px){
   .brand-cluster{gap:10px}
@@ -1428,6 +1429,11 @@ body.is-pro .adsense-slot, body.is-pro .home-ad-slot, body.is-pro ins.adsbygoogl
 .text-chips::-webkit-scrollbar { display: none; }
 .text-chip { flex: 0 0 auto; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--text); text-decoration: none; font-size: .82rem; font-weight: 600; }
 .text-chip:hover, .text-chip.active { border-color: var(--accent); background: rgba(212,163,115,.16); }
+.text-language-filter { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:0 0 14px; padding:10px 12px; border:1px solid var(--border); border-radius:14px; background:var(--card-bg); }
+.text-filter-label { margin-right:4px; color:var(--muted); font-size:.78rem; font-weight:700; }
+.text-language-filter .text-chip { padding:5px 11px; font:inherit; cursor:pointer; }
+.tx-post-error { margin:8px 0; padding:10px 12px; border-radius:10px; background:rgba(179,38,30,.1); color:var(--text); font-size:.84rem; line-height:1.55; }
+.tx-inline-action { display:inline-block; margin:6px 0 0; padding:6px 10px; border:1px solid var(--accent); border-radius:8px; background:var(--card-bg); color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
 .text-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
 .text-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; color: var(--text); }
 .text-card-top { display: flex; justify-content: space-between; align-items: center; }

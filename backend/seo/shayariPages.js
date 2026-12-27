@@ -29,6 +29,7 @@ const CAT_INFO = {
   'other': ['More Text', 'अन्य शायरी', 'Aur bhi shayari, quotes aur text posts.']
 };
 const PAGE = 12;
+const LANGUAGES = { hindi: 'हिन्दी', hinglish: 'Hinglish', english: 'English', urdu: 'اردو', other: 'Other' };
 
 module.exports = function registerShayariRoutes(app, h) {
   const { SITE_URL, SITE_CREATOR, SITE_SOCIAL, escHtml, safeJson, commonSeoHead } = h;
@@ -49,7 +50,7 @@ module.exports = function registerShayariRoutes(app, h) {
     const a = authors.get(String(t.authorId));
     const tk = tickForFollowers(a?.followers?.length);
     return `<article class="text-card" data-text-card data-text-id="${t._id}" data-author-id="${t.authorId}"${single ? ' data-single' : ''}>
-<div class="text-card-top"><a class="text-cat" href="/shayari/category/${t.category}/">${escHtml(label(t.category))}</a><small>${new Date(t.createdAt).toLocaleDateString('en-IN')}</small></div>
+<div class="text-card-top"><a class="text-cat" href="/shayari/category/${t.category}/">${escHtml(label(t.category))}</a><small>${escHtml(LANGUAGES[t.language] || LANGUAGES.hindi)} · ${new Date(t.createdAt).toLocaleDateString('en-IN')}</small></div>
 ${t.title ? `<h${single ? 1 : 3} class="text-title"><a href="${postPath(t)}">${escHtml(t.title)}</a></h${single ? 1 : 3}>` : ''}
 <p class="text-body ${full ? 'full' : ''}" data-text-body>${escHtml(t.text)}</p>
 ${(t.tags||[]).length ? `<div class="tx-tags">${(t.tags||[]).slice(0,6).map(x=>`<a class="tx-tag" href="/tags/${encodeURIComponent(x)}/">#${escHtml(x)}</a>`).join("")}</div>` : ""}
@@ -79,15 +80,34 @@ ${body}
 ${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script src="/texts.js?v=3.26.4" defer></script><script src="/features.js?v=3.26.2" defer></script><script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
   }
 
-  const catChips = active => `<nav class="text-chips" aria-label="Shayari categories"><a class="text-chip ${!active ? 'active' : ''}" href="/shayari/">All</a>${TEXT_CATEGORIES.map(c => `<a class="text-chip ${active === c ? 'active' : ''}" href="/shayari/category/${c}/">${escHtml(label(c))}</a>`).join('')}</nav>`;
+  const filterQuery = (q, language, page = 1) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (language) params.set('language', language);
+    if (page > 1) params.set('page', String(page));
+    return params.toString();
+  };
+  const catChips = (active, language, q) => `<nav class="text-chips" aria-label="Shayari categories"><a class="text-chip ${!active ? 'active' : ''}" href="/shayari/${filterQuery(q, language) ? `?${escHtml(filterQuery(q, language))}` : ''}">All</a>${TEXT_CATEGORIES.map(c => {
+    const suffix = filterQuery(q, language);
+    return `<a class="text-chip ${active === c ? 'active' : ''}" href="/shayari/category/${c}/${suffix ? `?${escHtml(suffix)}` : ''}">${escHtml(label(c))}</a>`;
+  }).join('')}</nav>`;
+  const languageChips = (active, basePath, q) => `<nav class="text-language-filter" aria-label="Filter Shayari by language"><span class="text-filter-label">Language</span>${[['', 'All'], ...Object.entries(LANGUAGES)].map(([key, name]) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (key) params.set('language', key);
+    const suffix = params.toString();
+    return `<a class="text-chip ${active === key ? 'active' : ''}" href="${basePath}${suffix ? `?${escHtml(suffix)}` : ''}"${active === key ? ' aria-current="true"' : ''}>${escHtml(name)}</a>`;
+  }).join('')}</nav>`;
   const crumbs = items => ({ '@type': 'BreadcrumbList', itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it[0], item: SITE_URL + it[1] })) });
 
   async function listPage(req, res, next, category) {
     try {
       const page = Math.max(1, parseInt(req.query.page, 10) || 1);
       const q = String(req.query.q || '').trim().slice(0, 60);
+      const language = Object.hasOwn(LANGUAGES, String(req.query.language || '')) ? String(req.query.language) : '';
       const filter = { status: 'approved' };
       if (category) filter.category = category;
+      if (language) filter.language = language;
       if (q) { const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); filter.$or = [{ title: rx }, { text: rx }, { tags: rx }]; }
       const [items, total] = await Promise.all([
         TextPost.find(filter).sort({ createdAt: -1 }).skip((page - 1) * PAGE).limit(PAGE).lean(),
@@ -106,19 +126,21 @@ ${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script sr
         ? `${info[0].toLowerCase()}, ${info[0].toLowerCase()} in hindi, ${category.replace('-', ' ')} shayari, ${category.replace('-', ' ')} lines, shayari copy paste, hindi shayari, PresetHub`
         : 'shayari, sad shayari, true lines, love shayari, attitude shayari, hindi shayari, shayari copy paste, caption, quotes, text prompts, AI prompts, PresetHub';
       const body = `<h1>${escHtml(h1)}</h1><p class="lead">${escHtml(intro)}</p>
-<div class="shayari-bar"><form data-search-form role="search" action="/shayari/" method="get"><input name="q" type="search" value="${escHtml(q)}" placeholder="Shayari search karein… (sad, dosti, true lines)" aria-label="Search shayari"><button class="btn btn-primary btn-sm" type="submit">Search</button></form><button class="btn btn-outline btn-sm" data-t-action="new-post"><i class="fas fa-pen-nib"></i> Post shayari</button></div>
-${catChips(category)}
+<div class="shayari-bar"><form data-search-form role="search" action="/shayari/" method="get"><input name="q" type="search" value="${escHtml(q)}" placeholder="Shayari search karein… (sad, dosti, true lines)" aria-label="Search shayari"><button class="btn btn-primary btn-sm" type="submit">Search</button></form><button type="button" class="btn btn-outline btn-sm" data-t-action="new-post"><i class="fas fa-pen-nib"></i> Post shayari</button></div>
+${catChips(category, language, q)}
+${languageChips(language, basePath, q)}
 <div class="text-grid" id="textGrid">${items.length ? items.map(t => card(t, authors)).join('') : '<p class="lead">Is category me abhi koi post nahi hai. Pehli shayari aap post karein!</p>'}</div>
-${pages > 1 && page < pages ? `<div class="load-more-wrap"><button class="btn btn-outline" data-load-more data-page="${page}" data-pages="${pages}" data-category="${category || ''}" data-q="${escHtml(q)}">Load more</button></div>` : ''}
-${pages > 1 ? `<nav class="load-more-wrap" aria-label="Pagination">${page > 1 ? `<a class="btn btn-outline btn-sm" href="${basePath}${page - 1 > 1 ? `?page=${page - 1}` : ''}">← Previous</a> ` : ''}<span>Page ${page} / ${pages}</span>${page < pages ? ` <a class="btn btn-outline btn-sm" href="${basePath}?page=${page + 1}">Next →</a>` : ''}</nav>` : ''}`;
+${pages > 1 && page < pages ? `<div class="load-more-wrap"><button class="btn btn-outline" data-load-more data-page="${page}" data-pages="${pages}" data-category="${category || ''}" data-q="${escHtml(q)}" data-language="${language}">Load more</button></div>` : ''}
+${pages > 1 ? `<nav class="load-more-wrap" aria-label="Pagination">${page > 1 ? `<a class="btn btn-outline btn-sm" href="${basePath}${filterQuery(q, language, page - 1) ? `?${escHtml(filterQuery(q, language, page - 1))}` : ''}">← Previous</a> ` : ''}<span>Page ${page} / ${pages}</span>${page < pages ? ` <a class="btn btn-outline btn-sm" href="${basePath}?${escHtml(filterQuery(q, language, page + 1))}">Next →</a>` : ''}</nav>` : ''}`;
       const ld = [
         crumbs(category ? [['Home', '/'], ['Shayari', '/shayari/'], [info[0], basePath]] : [['Home', '/'], ['Shayari', '/shayari/']]),
         { '@type': 'CollectionPage', name: h1, url: canonical, description, inLanguage: 'hi', isPartOf: { '@id': SITE_URL + '/#website' } },
         { '@type': 'ItemList', itemListElement: items.map((t, i) => ({ '@type': 'ListItem', position: (page - 1) * PAGE + i + 1, url: SITE_URL + postPath(t), name: t.title || clip(t.text, 70) })) }
       ];
       res.type('html').send(shell({
-        title, description, canonical, keywords, ld, body, noindex: Boolean(q),
-        prev: page > 1 ? SITE_URL + basePath + (page - 1 > 1 ? `?page=${page - 1}` : '') : '', next: page < pages ? `${SITE_URL}${basePath}?page=${page + 1}` : ''
+        title, description, canonical, keywords, ld, body, noindex: Boolean(q || language),
+        prev: page > 1 ? SITE_URL + basePath + (filterQuery(q, language, page - 1) ? `?${filterQuery(q, language, page - 1)}` : '') : '',
+        next: page < pages ? `${SITE_URL}${basePath}?${filterQuery(q, language, page + 1)}` : ''
       }));
     } catch (e) { next(e); }
   }

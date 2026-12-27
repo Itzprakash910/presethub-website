@@ -8,6 +8,7 @@
     'friendship': 'Dosti', 'life': 'Life Quotes', 'good-morning': 'Good Morning', 'good-night': 'Good Night', 'funny': 'Funny',
     'romantic': 'Romantic', 'breakup': 'Breakup', 'ai-prompt': 'AI Prompts', 'caption': 'Captions', 'other': 'Other'
   };
+  const LANGUAGES = { hindi: 'हिन्दी', hinglish: 'Hinglish', english: 'English', urdu: 'اردو', other: 'Other' };
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (v = '') => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,7 +31,7 @@
       ? await getRequester.request(method, requestKey, fetchRequest)
       : await fetchRequest();
     let data = {}; try { data = await res.json(); } catch (_) {}
-    if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; e.code = data.code; e.data = data; throw e; }
     return data;
   }
   async function loadMe() {
@@ -70,19 +71,19 @@
   const pro = p => p ? '<span class="pro-chip"><i class="fas fa-crown"></i> PRO</span>' : '';
   function cardHtml(t, { full = false } = {}) {
     return `<article class="text-card" data-text-card data-text-id="${esc(t.id)}" data-author-id="${esc(t.authorId)}">
-      <div class="text-card-top"><a class="text-cat" href="/shayari/category/${esc(t.category)}/">${esc(CATS[t.category] || t.category)}</a><small>${new Date(t.createdAt).toLocaleDateString()}</small></div>
+      <div class="text-card-top"><a class="text-cat" href="/shayari/category/${esc(t.category)}/">${esc(CATS[t.category] || t.category)}</a><small>${LANGUAGES[t.language] || LANGUAGES.hindi} · ${new Date(t.createdAt).toLocaleDateString()}</small></div>
       ${t.title ? `<h3 class="text-title"><a href="${esc(postUrl(t))}">${esc(t.title)}</a></h3>` : ''}${t.boosted ? '<span class="boost-chip" title="Boosted">⚡ Boosted</span>' : ''}
       <p class="text-body ${full ? 'full' : ''}" data-text-body>${esc(t.text)}</p>
       ${t.tags?.length ? `<div class="tx-tags">${tagLinks(t.tags)}</div>` : ''}
       <div class="text-by"><a href="/profile/${esc(t.authorId)}/${esc(slug(t.authorUsername || t.author))}/">${esc(t.author)}</a> ${tick(t.authorTick)}${pro(t.authorPro)}</div>
       <div class="text-actions">
-        <button class="tx-btn tx-copy" data-t-action="copy" title="Copy text"><i class="fas fa-copy"></i> <span>Copy</span></button>
-        <button class="tx-btn ${t.liked ? 'liked' : ''}" data-t-action="like" title="Like"><i class="${t.liked ? 'fas' : 'far'} fa-heart"></i> <span data-t-count="likes">${t.likes || 0}</span></button>
-        <button class="tx-btn" data-t-action="comment" title="Comments"><i class="far fa-comment"></i> <span data-t-count="comments">${t.comments || 0}</span></button>
-        <button class="tx-btn" data-t-action="share" title="Share"><i class="fas fa-share-nodes"></i> <span data-t-count="shares">${t.shares || 0}</span></button>
-        <button class="tx-btn" data-share-image title="Share as image"><i class="fas fa-image"></i></button>
-        <button class="tx-btn" data-tip="${esc(t.authorId)}" data-name="${esc(t.author)}" title="Tip creator"><i class="fas fa-hand-holding-heart"></i></button>
-        <button class="tx-btn" data-report="text" data-id="${esc(t.id)}" title="Report"><i class="fas fa-flag"></i></button>
+        <button type="button" class="tx-btn tx-copy" data-t-action="copy" title="Copy text" aria-label="Copy text"><i class="fas fa-copy"></i> <span>Copy</span></button>
+        <button type="button" class="tx-btn ${t.liked ? 'liked' : ''}" data-t-action="like" title="Like" aria-label="Like"><i class="${t.liked ? 'fas' : 'far'} fa-heart"></i> <span data-t-count="likes">${t.likes || 0}</span></button>
+        <button type="button" class="tx-btn" data-t-action="comment" title="Comments" aria-label="Comments"><i class="far fa-comment"></i> <span data-t-count="comments">${t.comments || 0}</span></button>
+        <button type="button" class="tx-btn" data-t-action="share" title="Share" aria-label="Share"><i class="fas fa-share-nodes"></i> <span data-t-count="shares">${t.shares || 0}</span></button>
+        <button type="button" class="tx-btn" data-share-image title="Share as image" aria-label="Share as image"><i class="fas fa-image"></i></button>
+        <button type="button" class="tx-btn" data-tip="${esc(t.authorId)}" data-name="${esc(t.author)}" title="Tip creator" aria-label="Tip creator"><i class="fas fa-hand-holding-heart"></i></button>
+        <button type="button" class="tx-btn" data-report="text" data-id="${esc(t.id)}" title="Report" aria-label="Report"><i class="fas fa-flag"></i></button>
       </div>
     </article>`;
   }
@@ -153,16 +154,34 @@
       <div class="tx-row"><label class="tx-label">Category<select id="txCat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="tx-label">Language<select id="txLang"><option value="hindi">Hindi</option><option value="hinglish">Hinglish</option><option value="english">English</option><option value="urdu">Urdu</option><option value="other">Other</option></select></label></div>
       <label class="tx-label">Tags (comma separated)<input id="txTags" maxlength="120" placeholder="dard, yaad, zindagi"></label>
-      <button class="tx-primary tx-wide" data-t-action="submit-post">Publish</button>`);
+      <p class="tx-post-error" id="txPostError" role="status" hidden></p>
+      <button type="button" class="tx-primary tx-wide" data-t-action="submit-post">Publish</button>`);
     const ta = $('#txText', m); ta.addEventListener('input', () => { $('#txCount', m).textContent = ta.value.length; });
     m.addEventListener('click', async ev => {
+      const resend = ev.target.closest('[data-t-action="resend-verification"]');
+      if (resend) {
+        resend.disabled = true; resend.textContent = 'Sending…';
+        try {
+          const result = await api(`${location.origin}/api/auth/resend-verification`, { method: 'POST', body: '{}' });
+          resend.textContent = result.alreadyVerified ? 'Email already verified' : 'Email sent — check your inbox';
+          toast(result.alreadyVerified ? 'Your email is already verified.' : 'Verification email sent. Check your inbox and spam folder.');
+        } catch (e) { resend.disabled = false; resend.textContent = 'Resend verification email'; toast(e.message, 'error'); }
+        return;
+      }
       const btn = ev.target.closest('[data-t-action="submit-post"]'); if (!btn) return;
       const text = ta.value.trim(); if (text.length < 5) return toast('Write at least 5 characters', 'error');
       btn.disabled = true; btn.textContent = 'Publishing…';
       try {
         const post = await api('', { method: 'POST', body: JSON.stringify({ title: $('#txTitle', m).value, text, category: $('#txCat', m).value, language: $('#txLang', m).value, tags: $('#txTags', m).value }) });
         closeModal(); toast('Posted! 🎉'); if (onDone) onDone(post); else location.href = `/shayari/${post.id}/`;
-      } catch (e) { btn.disabled = false; btn.textContent = 'Publish'; toast(e.message, 'error'); }
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'Publish';
+        const error = $('#txPostError', m);
+        if (e.code === 'EMAIL_NOT_VERIFIED' && error) {
+          error.hidden = false;
+          error.innerHTML = `${esc(e.message)} <button type="button" class="tx-inline-action" data-t-action="resend-verification">Resend verification email</button>`;
+        } else toast(e.message, 'error');
+      }
     });
   }
 
@@ -184,6 +203,22 @@
     const grid = $('#textGrid', box);
     const chips = $('#textChips', box);
     if (chips) chips.innerHTML = Object.entries(CATS).slice(0, 8).map(([k, v]) => `<a class="text-chip" href="/shayari/category/${k}/">${v}</a>`).join('');
+    const languageBar = $('#textLanguageChips', box);
+    let selectedLanguage = '';
+    if (languageBar) {
+      languageBar.innerHTML = `<span class="text-filter-label">Language</span>${[['', 'All'], ...Object.entries(LANGUAGES)].map(([k, v]) => `<button type="button" class="text-chip ${k === selectedLanguage ? 'active' : ''}" data-text-language="${esc(k)}" aria-pressed="${k === selectedLanguage}">${esc(v)}</button>`).join('')}`;
+      languageBar.addEventListener('click', e => {
+        const button = e.target.closest('[data-text-language]');
+        if (!button) return;
+        selectedLanguage = button.dataset.textLanguage || '';
+        languageBar.querySelectorAll('[data-text-language]').forEach(x => {
+          const active = x.dataset.textLanguage === selectedLanguage;
+          x.classList.toggle('active', active); x.setAttribute('aria-pressed', String(active));
+        });
+        load();
+      });
+    }
+    let loadVersion = 0;
     // Sponsored card goes after the 3rd shayari (text-only layout). Shown only when at least 3 shayari exist.
     let lastItems = null;
     const withTextAd = items => {
@@ -193,29 +228,45 @@
       return cards.join('');
     };
     const load = async () => {
+      const version = ++loadVersion;
       grid.setAttribute('aria-busy', 'true');
       grid.innerHTML = textSkeleton(6);
       try {
-        const r = await api('?limit=6&sort=new');
+        const r = await api(`?limit=6&sort=new${selectedLanguage ? `&language=${encodeURIComponent(selectedLanguage)}` : ''}`);
+        if (version !== loadVersion) return;
         grid.removeAttribute('aria-busy');
-        lastItems = r.items; grid.innerHTML = r.items.length ? withTextAd(r.items) : '<div class="empty-state"><h3>No shayari yet</h3><p>Be the first to post.</p></div>';
-      } catch (e) { grid.removeAttribute('aria-busy'); grid.innerHTML = `<div class="empty-state"><p>${esc(e.message)}</p><button class="btn btn-outline btn-sm" data-retry-texts>Try again</button></div>`; }
+        lastItems = r.items;
+        const languageName = LANGUAGES[selectedLanguage];
+        grid.innerHTML = r.items.length ? withTextAd(r.items) : `<div class="empty-state"><h3>${languageName ? `No ${esc(languageName)} posts yet` : 'No shayari yet'}</h3><p>Be the first to post.</p><button type="button" class="btn btn-primary btn-sm" data-t-action="new-post">Post shayari</button></div>`;
+      } catch (e) {
+        if (version !== loadVersion) return;
+        grid.removeAttribute('aria-busy');
+        grid.innerHTML = `<div class="empty-state"><p>${esc(e.message)}</p><button type="button" class="btn btn-outline btn-sm" data-retry-texts>Try again</button></div>`;
+      }
     };
     // Ads can arrive after the shayari; redraw once so the sponsored card appears.
     document.addEventListener('ph:ads-ready', () => { if (lastItems && lastItems.length && !grid.querySelector('.ad-card')) grid.innerHTML = withTextAd(lastItems); });
-    window.__txAfterPost = load;
+    window.__txAfterPost = () => {
+      selectedLanguage = '';
+      languageBar?.querySelectorAll('[data-text-language]').forEach(x => {
+        const active = !x.dataset.textLanguage;
+        x.classList.toggle('active', active); x.setAttribute('aria-pressed', String(active));
+      });
+      return load();
+    };
     await load();
   }
 
   // ---------- list pages (/shayari/ ...) progressive "load more" ----------
   function mountList() {
     const more = $('[data-load-more]'); if (!more) return;
-    const grid = $('#textGrid'); let page = Number(more.dataset.page || 1); const cat = more.dataset.category || ''; const q = more.dataset.q || '';
+    const grid = $('#textGrid'); let page = Number(more.dataset.page || 1); const cat = more.dataset.category || ''; const q = more.dataset.q || ''; const language = more.dataset.language || '';
     more.addEventListener('click', async () => {
-      more.disabled = true; page++;
+      more.disabled = true; const nextPage = page + 1;
       try {
-        const r = await api(`?limit=12&page=${page}${cat ? `&category=${encodeURIComponent(cat)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+        const r = await api(`?limit=12&page=${nextPage}${cat ? `&category=${encodeURIComponent(cat)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}${language ? `&language=${encodeURIComponent(language)}` : ''}`);
         grid.insertAdjacentHTML('beforeend', r.items.map(t => cardHtml(t)).join(''));
+        page = nextPage;
         if (page >= r.pages) more.remove(); else more.disabled = false;
       } catch (e) { toast(e.message, 'error'); more.disabled = false; }
     });
@@ -238,7 +289,15 @@
 
   function boot() {
     mountHome(); mountList(); mountSingle();
-    $$('[data-search-form]').forEach(f => f.addEventListener('submit', e => { e.preventDefault(); const q = f.querySelector('input').value.trim(); location.href = q ? `/shayari/?q=${encodeURIComponent(q)}` : '/shayari/'; }));
+    $$('[data-search-form]').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const q = f.querySelector('input').value.trim();
+      const language = new URLSearchParams(location.search).get('language') || '';
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (Object.hasOwn(LANGUAGES, language)) params.set('language', language);
+      location.href = `/shayari/${params.size ? `?${params}` : ''}`;
+    }));
   }
   window.PresetHubTexts = { composer, cardHtml };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
