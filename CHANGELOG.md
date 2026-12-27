@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.26.3 — Creator dashboard: mobile layout, dark mode, contrast
+- **Mobile overflow fixed:** the dashboard was about 290px wider than a 360px phone, so the right side (KPI cards, presets table columns, header) was cut off. The grid now uses `minmax(0, 1fr)` and every child can shrink.
+- **Phone layout:** presets and payout history become stacked cards with labels on phones and stay tables on desktop. KPIs show two per row on phones and three on desktop (no orphan card). Header nav scrolls sideways on phones; theme toggle sits beside the logo.
+- **Section jump chips** (Earnings, Payouts, Posts, Boost) so long pages are easier to move through on a phone.
+- **Dark mode:** the dashboard now follows the same `presethub_theme` choice as the site (it never applied before, because this page does not load `app.js`). A sun/moon toggle is in the header.
+- **Dark mode cookie banner:** `--surface` and `--card` are now set for dark mode in `style.css`; the banner text was unreadable.
+- **Pro colour swatches** show names (Gold, Rose, Ocean, Emerald, Classic); button text switches to white on the dark Classic accent for contrast.
+- **Payouts:** the request button now says why it is off (not configured, no details, payout in progress, below minimum). UPI/Bank switching no longer refetches the dashboard.
+- **Forms:** inputs use 16px text (no iOS zoom on focus), 46px tap height, and safe-area padding on notched phones. Toasts appear under the header on phones so the cookie banner does not hide them.
+- **Screen readers:** the whole dashboard is no longer re-announced after each action (`aria-live` moved to the toast only).
+- **Icons:** "Request payout" uses the money-transfer icon (it showed an arrow before).
+- **Versions:** `creator.css`/`creator.js` 3.26.3, `style.css` 3.26.6 (all pages), service worker cache `presethub-static-v27`.
+
+## Unreleased## Unreleased
 - **Razorpay only:** Cashfree, PhonePe and YOUPI code, routes, webhooks, sweepers and settings are removed. Presets, Pro plans, the ₹1 trial, tips, boosts, coupons and refunds all use `/api/payments/razorpay/*`. Old orders stay in the database as history.
 - **Referrals:** a referral counts once, only after the new account's e-mail is verified, and never for yourself (`utils/referral.js`). `REFERRAL_EVERY` and `REFERRAL_REWARD_DAYS` are configurable.
 - **Cleanup:** `scripts/payments-cleanup.js` reports old orders, can expire pending legacy orders (`--expire-legacy`), and marks earlier referrals as counted (`--backfill-referrals`). Run it once after deploy.
