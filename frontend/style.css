@@ -38,6 +38,8 @@ body.dark {
   --hero-from: #272a2b;
   --hero-to: #303334;
   --thumb-bg: #383c3e;
+  --surface: #2b2e30;  /* :root aliases resolve to the light card colour, so dark mode needs its own value */
+  --card: #2b2e30;
 }
 /* ===== RESET & BASE ===== */
 * {

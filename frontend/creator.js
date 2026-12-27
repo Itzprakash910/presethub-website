@@ -1,4 +1,4 @@
-/* Creator dashboard (v3.8.0): profile, earnings, viral posts, text prompts, payout details and payout requests. */
+/* Creator dashboard (v3.26.3): profile, earnings, viral posts, text prompts, payout details and payout requests. */
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
@@ -7,8 +7,9 @@
   const when = d => d ? new Date(d).toLocaleDateString('en-IN') : '—';
   const csrf = () => { const m = document.cookie.match(/(?:^|; )ph_csrf=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; };
   const main = $('#cdMain');
-  let state = { data: null, method: 'upi' };
+  const state = { data: null, method: 'upi', methodInitialised: false };
   const PRO_THEME_COLORS = { gold: '#d4a373', rose: '#e88da0', ocean: '#4ca1af', emerald: '#2fa37a', classic: '#5b5b5b' };
+  const STATUS_LABEL = { approved: 'live', pending: 'in review', rejected: 'rejected' };
 
   function toast(msg, type = 'ok') {
     const box = $('#cdToast');
@@ -26,35 +27,54 @@
     return d;
   }
   function loginNeeded() {
-    main.innerHTML = `<div class="cd-card" style="text-align:center;display:grid;gap:12px;justify-items:center">
+    main.innerHTML = `<div class="cd-card cd-center">
       <h2>Log in to see your dashboard</h2><p class="cd-muted">Your earnings, payouts and posts are private to your account.</p>
       <a class="cd-btn" href="/?action=login">Log in</a></div>`;
   }
+  const statusBadge = s => `<span class="cd-badge ${s === 'approved' ? 'ok' : s === 'pending' ? 'warn' : 'bad'}">${esc(STATUS_LABEL[s] || s)}</span>`;
 
   // ---------- render ----------
   function render(d) {
     const p = d.profile, m = d.money, t = d.totals;
     const initial = esc((p.name || p.username || 'C').trim().charAt(0).toUpperCase());
     const badges = [
-      p.isPro ? '<span class="cd-badge pro"><i class="fas fa-crown"></i> PRO</span>' : '',
+      p.isPro ? '<span class="cd-badge pro"><i class="fas fa-crown" aria-hidden="true"></i> PRO</span>' : '',
       p.tick ? `<span class="cd-badge ${p.tick === 'gold' ? 'gold' : 'ok'}">✔ ${p.tick === 'gold' ? 'Star creator' : p.tick === 'blue' ? 'Verified creator' : 'Rising creator'}</span>` : '',
       `<span class="cd-badge">${esc(p.level.label)}</span>`,
       p.verified ? '<span class="cd-badge ok">Verified</span>' : ''
     ].join('');
     const max = Math.max(1, ...d.series.map(x => x.amount));
-    const viral = [...d.viral.presets.map(x => `<li><b>🔥 Preset:</b> <a href="/preset/${esc(x.id)}/">${esc(x.name)}</a><small class="cd-muted">${x.downloads} downloads · ${when(x.viralAt)}</small></li>`),
-                   ...d.viral.texts.map(x => `<li><b>🔥 Shayari:</b> <a href="/shayari/${esc(x.id)}/">${esc(x.title)}</a><small class="cd-muted">${x.copies} copies · ${when(x.viralAt)}</small></li>`)];
+    const viral = [...d.viral.presets.map(x => `<li><b>🔥 Preset:</b> <a href="/preset/${esc(x.id)}/">${esc(x.name)}</a><small>${x.downloads} downloads · ${when(x.viralAt)}</small></li>`),
+                   ...d.viral.texts.map(x => `<li><b>🔥 Shayari:</b> <a href="/shayari/${esc(x.id)}/">${esc(x.title)}</a><small>${x.copies} copies · ${when(x.viralAt)}</small></li>`)];
     const texts = d.texts.map(x => `<li>
         <div class="cd-muted">${esc(x.category)} · ${when(x.createdAt)} ${x.viral ? '· 🔥 viral' : ''} ${x.status === 'rejected' ? '· <span class="cd-badge bad">hidden</span>' : ''}</div>
         ${x.title ? `<b>${esc(x.title)}</b>` : ''}
         <p>${esc(x.text)}</p>
         <div class="cd-muted">📋 ${x.copies} copies · ❤️ ${x.likes} · ↗️ ${x.shares} · 💬 ${x.comments} · 👁 ${x.views}</div>
         <a href="/shayari/${esc(x.id)}/">Open →</a></li>`).join('');
-    const presets = d.presets.map(x => `<tr><td><a href="/preset/${esc(x.id)}/">${esc(x.name)}</a>${x.viral ? ' 🔥' : ''}</td><td>${esc(x.category)}</td><td>${x.price > 0 ? inr(x.price) : 'Free'}</td><td>${x.downloads}</td><td>${x.views}</td><td>${x.likes}</td><td>${x.status === 'approved' ? '<span class="cd-badge ok">live</span>' : `<span class="cd-badge warn">${esc(x.status)}</span>`}</td></tr>`).join('');
-    const payouts = d.payouts.map(x => `<tr><td>${when(x.createdAt)}</td><td>${inr(x.amount)}</td><td>${esc(x.method.toUpperCase())}</td><td>${esc(x.destination)}</td><td><span class="cd-badge ${x.status === 'paid' ? 'ok' : x.status === 'rejected' ? 'bad' : 'warn'}">${esc(x.status)}</span>${x.reference ? `<div class="cd-muted">Ref: ${esc(x.reference)}</div>` : ''}${x.note ? `<div class="cd-muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
+    const presets = d.presets.map(x => `<tr>
+        <td class="cd-main" data-label="Preset"><a href="/preset/${esc(x.id)}/">${esc(x.name)}</a>${x.viral ? ' 🔥' : ''}</td>
+        <td data-label="Category">${esc(x.category)}</td>
+        <td data-label="Price">${x.price > 0 ? inr(x.price) : 'Free'}</td>
+        <td data-label="Downloads">${x.downloads}</td>
+        <td data-label="Views">${x.views}</td>
+        <td data-label="Likes">${x.likes}</td>
+        <td data-label="Status">${statusBadge(x.status)}</td></tr>`).join('');
+    const payouts = d.payouts.map(x => `<tr>
+        <td data-label="Requested">${when(x.createdAt)}</td>
+        <td class="cd-main" data-label="Amount">${inr(x.amount)}</td>
+        <td data-label="Method">${esc(String(x.method || '').toUpperCase())}</td>
+        <td data-label="To">${esc(x.destination)}</td>
+        <td class="cd-status-cell" data-label="Status"><span class="cd-badge ${x.status === 'paid' ? 'ok' : x.status === 'rejected' ? 'bad' : 'warn'}">${esc(x.status)}</span>${x.reference ? `<div class="cd-muted">Ref: ${esc(x.reference)}</div>` : ''}${x.note ? `<div class="cd-muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
     const pd = d.payoutDetails;
     const hasOpen = d.payouts.some(x => x.status === 'requested' || x.status === 'approved');
     const canRequest = pd.configured && pd.method && m.available >= m.minPayout && !hasOpen;
+    // One clear reason when the request button is off, so the creator knows what to do next.
+    const payoutHint = !pd.configured ? 'Payouts are not active yet. Please check back later.'
+      : !pd.method ? 'Add your UPI or bank details in Payout details to request a payout.'
+      : hasOpen ? 'A payout is already in progress. You can request another once it is paid or rejected.'
+      : m.available < m.minPayout ? `You need at least ${inr(m.minPayout)} available to request a payout.`
+      : '';
 
     main.innerHTML = `
       <section class="cd-card cd-head" aria-label="Profile">
@@ -68,11 +88,14 @@
         <a class="cd-btn ghost" href="/profile/${esc(p.id)}/${esc(p.username)}/">View public profile</a>
       </section>
 
+      <nav class="cd-jump" aria-label="Jump to a section">
+        <a href="#cdEarnings">Earnings</a><a href="#cdPayout">Payouts</a><a href="#cdPosts">Posts</a><a href="#cdBoost">Boost</a>
+      </nav>
 
-      <section class="cd-card" aria-label="Boost">
-        <h2><i class="fas fa-bolt"></i> Boost your content</h2>
+      <section class="cd-card" id="cdBoost" aria-label="Boost">
+        <h2><i class="fas fa-bolt" aria-hidden="true"></i> Boost your content</h2>
         <p class="cd-muted">Boosted items appear first on the site until the boost ends. Payment is secure via Razorpay.</p>
-        <form class="cd-form" id="cdBoostForm">
+        <form class="cd-form cd-mt" id="cdBoostForm">
           <label>What to boost
             <select name="targetType">
               <option value="profile">My profile (top of Creators)</option>
@@ -84,20 +107,20 @@
           <label>Duration
             <select name="days"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
           <div id="cdBoostPhone"></div>
-          <div class="cd-muted" id="cdBoostPrice">Choose an option to see the price.</div>
-          <button class="cd-btn" type="submit">Continue to payment</button>
+          <p class="cd-notice" id="cdBoostPrice" aria-live="polite">Choose an option to see the price.</p>
+          <button class="cd-btn block" type="submit">Continue to payment</button>
         </form>
       </section>
 
       <section class="cd-card" aria-label="Pro theme">
-        <h2><i class="fas fa-palette"></i> Pro colour theme</h2>
+        <h2><i class="fas fa-palette" aria-hidden="true"></i> Pro colour theme</h2>
         ${p.isPro ? `<p class="cd-muted">Choose the accent colour for the site when you are signed in.</p>
-          <div class="cd-seg" role="group" aria-label="Theme colour">${Object.keys(PRO_THEME_COLORS).map(k => `<button type="button" data-theme="${k}" aria-pressed="${d.profile.theme === k}" style="background:${PRO_THEME_COLORS[k]};color:#1c1c1c;border:0;min-width:44px" title="${k}">${k[0].toUpperCase()}</button>`).join('')}</div>`
+          <div class="cd-themes cd-mt" role="group" aria-label="Theme colour">${Object.keys(PRO_THEME_COLORS).map(k => `<button type="button" class="cd-swatch" data-theme="${k}" aria-pressed="${p.theme === k}" style="--sw:${PRO_THEME_COLORS[k]}">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join('')}</div>`
           : '<p class="cd-muted">Pro members can choose a colour theme. <a href="/?action=pro">Go Pro</a></p>'}
       </section>
 
-      <section class="cd-card" aria-label="Earnings">
-        <h2><i class="fas fa-wallet"></i> Earnings</h2>
+      <section class="cd-card" id="cdEarnings" aria-label="Earnings">
+        <h2><i class="fas fa-wallet" aria-hidden="true"></i> Earnings</h2>
         <div class="cd-kpis">
           <div class="cd-kpi hi"><b>${inr(m.available)}</b><span>Available to withdraw</span></div>
           <div class="cd-kpi"><b>${inr(m.earned)}</b><span>Total earned (${m.sharePercent}% share)</span></div>
@@ -106,35 +129,33 @@
           <div class="cd-kpi"><b>${m.sales.count}</b><span>Preset sales · gross ${inr(m.sales.gross)}</span></div>
           <div class="cd-kpi"><b>${m.tips.count}</b><span>Tips · gross ${inr(m.tips.gross)}</span></div>
         </div>
-        <h3 style="margin:18px 0 8px;font-size:.95rem">Last 30 days</h3>
+        <h3>Last 30 days</h3>
         <div class="cd-bars" role="img" aria-label="Earnings by day">${d.series.map(x => `<div title="${esc(x.day)}: ${inr(x.amount)}"><span style="height:${Math.round((x.amount / max) * 100)}%"></span></div>`).join('')}</div>
       </section>
 
       <div class="cd-two">
-        <section class="cd-card" aria-label="Request payout">
-          <h2><i class="fas fa-paper-plane"></i> Request payout</h2>
-          ${!pd.configured ? '<p class="cd-muted">Payouts are not active yet. Please check back later.</p>' : ''}
-          ${pd.configured && !pd.method ? '<p class="cd-muted">Add your UPI or bank details first (below).</p>' : ''}
+        <section class="cd-card" id="cdPayout" aria-label="Request payout">
+          <h2><i class="fas fa-money-bill-transfer" aria-hidden="true"></i> Request payout</h2>
           ${pd.method ? `<p class="cd-muted">Paid to: <b>${esc(pd.masked)}</b></p>` : ''}
-          ${hasOpen ? '<p class="cd-badge warn">You have a payout in progress.</p>' : ''}
-          <form class="cd-form" id="cdPayoutForm">
-            <label>Amount (₹) <input type="number" name="amount" min="${m.minPayout}" step="1" max="${m.available}" value="${Math.floor(m.available)}" ${canRequest ? '' : 'disabled'}></label>
-            <p class="cd-muted">Minimum ₹${m.minPayout}. Available: ${inr(m.available)}.</p>
-            <button class="cd-btn" type="submit" ${canRequest ? '' : 'disabled'}>Request payout</button>
+          ${payoutHint ? `<p class="cd-notice">${esc(payoutHint)}</p>` : ''}
+          <form class="cd-form cd-mt" id="cdPayoutForm">
+            <label>Amount (₹) <input type="number" name="amount" inputmode="numeric" min="${m.minPayout}" step="1" max="${m.available}" value="${Math.floor(m.available)}" ${canRequest ? '' : 'disabled'}></label>
+            <p class="cd-muted">Minimum ${inr(m.minPayout)}. Available: ${inr(m.available)}.</p>
+            <button class="cd-btn block" type="submit" ${canRequest ? '' : 'disabled'}>Request payout</button>
           </form>
         </section>
 
         <section class="cd-card" aria-label="Payout details">
-          <h2><i class="fas fa-building-columns"></i> Payout details</h2>
-          <div class="cd-seg" role="group" aria-label="Method">
+          <h2><i class="fas fa-building-columns" aria-hidden="true"></i> Payout details</h2>
+          <div class="cd-seg" role="group" aria-label="Payout method">
             <button type="button" data-method="upi" aria-pressed="${state.method === 'upi'}">UPI</button>
             <button type="button" data-method="bank" aria-pressed="${state.method === 'bank'}">Bank account</button>
           </div>
-          <form class="cd-form" id="cdDetailsForm" style="margin-top:12px">
-            <label>Account holder name <input name="accountHolder" maxlength="100" required placeholder="Name as per bank/UPI"></label>
+          <form class="cd-form cd-mt" id="cdDetailsForm">
+            <label>Account holder name <input name="accountHolder" maxlength="100" required placeholder="Name as per bank/UPI" autocomplete="name"></label>
             ${state.method === 'upi'
-              ? '<label>UPI ID <input name="upi" maxlength="256" placeholder="name@bank" autocomplete="off"></label>'
-              : '<label>Account number <input name="accountNumber" inputmode="numeric" maxlength="24" placeholder="Account number" autocomplete="off"></label><label>IFSC <input name="ifsc" maxlength="11" placeholder="SBIN0001234" autocomplete="off" style="text-transform:uppercase"></label>'}
+              ? '<label>UPI ID <input name="upi" maxlength="256" placeholder="name@bank" autocomplete="off" autocapitalize="off" spellcheck="false"></label>'
+              : '<label>Account number <input name="accountNumber" inputmode="numeric" maxlength="24" placeholder="Account number" autocomplete="off"></label><label>IFSC <input name="ifsc" maxlength="11" placeholder="SBIN0001234" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>'}
             <p class="cd-muted">Details are encrypted and only shown to our payout team. Changes are blocked while a payout is in progress.</p>
             <button class="cd-btn" type="submit" ${pd.configured ? '' : 'disabled'}>Save details</button>
           </form>
@@ -142,32 +163,32 @@
       </div>
 
       <section class="cd-card" aria-label="Viral posts">
-        <h2><i class="fas fa-fire"></i> Viral posts</h2>
+        <h2><i class="fas fa-fire" aria-hidden="true"></i> Viral posts</h2>
         ${viral.length ? `<ul class="cd-list">${viral.join('')}</ul>` : '<div class="cd-empty">Abhi koi viral post nahi. Preset ya shayari share karte rahiye, popular hone par yahan dikhega.</div>'}
       </section>
 
       <div class="cd-two">
-        <section class="cd-card" aria-label="My presets">
-          <h2><i class="fas fa-palette"></i> My presets <span class="cd-muted">(${t.presets})</span></h2>
-          ${d.presets.length ? `<div style="overflow-x:auto"><table class="cd-table"><thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Downloads</th><th>Views</th><th>Likes</th><th>Status</th></tr></thead><tbody>${presets}</tbody></table></div>` : '<div class="cd-empty">No presets yet. Upload your first preset to start earning.</div>'}
+        <section class="cd-card" id="cdPosts" aria-label="My presets">
+          <h2><i class="fas fa-palette" aria-hidden="true"></i> My presets <span class="cd-muted">(${t.presets})</span></h2>
+          ${d.presets.length ? `<div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Downloads</th><th>Views</th><th>Likes</th><th>Status</th></tr></thead><tbody>${presets}</tbody></table></div>` : '<div class="cd-empty">No presets yet. Upload your first preset to start earning.</div>'}
           <p class="cd-muted">Totals: ${t.downloads} downloads · ${t.presetViews} views · ${t.presetLikes} likes</p>
         </section>
         <section class="cd-card" aria-label="My text prompts">
-          <h2><i class="fas fa-pen-nib"></i> My shayari &amp; text prompts <span class="cd-muted">(${t.texts})</span></h2>
+          <h2><i class="fas fa-pen-nib" aria-hidden="true"></i> My shayari &amp; text prompts <span class="cd-muted">(${t.texts})</span></h2>
           ${d.texts.length ? `<ul class="cd-list">${texts}</ul>` : '<div class="cd-empty">No text posts yet. Post shayari from the Shayari page.</div>'}
           <p class="cd-muted">Totals: ${t.copies} copies · ${t.textLikes} likes · ${t.shares} shares · ${t.comments} comments · ${t.textViews} views</p>
         </section>
       </div>
 
       <section class="cd-card" aria-label="Payout history">
-        <h2><i class="fas fa-clock-rotate-left"></i> Payout history</h2>
-        ${d.payouts.length ? `<div style="overflow-x:auto"><table class="cd-table"><thead><tr><th>Requested</th><th>Amount</th><th>Method</th><th>To</th><th>Status</th></tr></thead><tbody>${payouts}</tbody></table></div>` : '<div class="cd-empty">No payouts yet.</div>'}
+        <h2><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> Payout history</h2>
+        ${d.payouts.length ? `<div class="cd-table-wrap"><table class="cd-table"><thead><tr><th>Requested</th><th>Amount</th><th>Method</th><th>To</th><th>Status</th></tr></thead><tbody>${payouts}</tbody></table></div>` : '<div class="cd-empty">No payouts yet.</div>'}
       </section>`;
     bind();
   }
 
   function bind() {
-    document.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', async () => {
+    document.querySelectorAll('.cd-swatch[data-theme]').forEach(b => b.addEventListener('click', async () => {
       try { await api('/creator/theme', { method: 'PUT', body: JSON.stringify({ theme: b.dataset.theme }) }); applyTheme(b.dataset.theme); toast('Theme saved'); load(); }
       catch (err) { toast(err.message, 'err'); }
     }));
@@ -193,12 +214,13 @@
         await openRazorpay(order);
       } catch (err) {
         if (err.code === 'PHONE_REQUIRED' && !phoneInput) {
-          $('#cdBoostPhone').innerHTML = '<label>Mobile number (10 digits) <input name="customerPhone" inputmode="numeric" maxlength="12" required></label>';
+          $('#cdBoostPhone').innerHTML = '<label>Mobile number (10 digits) <input name="customerPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="12" required></label>';
           toast('Enter your mobile number to continue', 'err');
         } else toast(err.message, 'err');
       }
     });
-    document.querySelectorAll('[data-method]').forEach(b => b.addEventListener('click', () => { state.method = b.dataset.method; load(); }));
+    // Switching UPI / Bank only redraws from data already loaded; no second request, so the page does not jump.
+    document.querySelectorAll('[data-method]').forEach(b => b.addEventListener('click', () => { state.method = b.dataset.method; if (state.data) render(state.data); }));
     const det = $('#cdDetailsForm');
     det?.addEventListener('submit', async e => {
       e.preventDefault();
@@ -253,11 +275,14 @@
       rzp.open();
     }).catch(e => { if (e.message !== 'Payment cancelled.') throw e; });
   }
-  // Pro theme: colours the accent on this page too.
+
+  // Pro theme: colours the accent on this page too. The ink colour keeps button text readable on each accent.
   function applyTheme(key) {
     const c = PRO_THEME_COLORS[key]; if (!c) return;
-    document.documentElement.style.setProperty('--accent', c);
-    document.documentElement.style.setProperty('--accent-text', c);
+    const st = document.documentElement.style;
+    st.setProperty('--accent', c);
+    st.setProperty('--accent-text', c);
+    st.setProperty('--accent-ink', key === 'classic' ? '#ffffff' : '#1c1c1c');
   }
 
   async function load() {
@@ -272,6 +297,22 @@
       main.innerHTML = `<div class="cd-card"><h2>Could not load the dashboard</h2><p class="cd-muted">${esc(e.message)}</p><button class="cd-btn" data-cd-reload>Try again</button></div>`;
     }
   }
+
+  // Site-wide dark mode. The same localStorage key as the main site, so the choice carries over.
+  const themeBtn = $('#cdTheme');
+  function syncThemeBtn() {
+    if (!themeBtn) return;
+    const dark = document.body.classList.contains('dark');
+    themeBtn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    const icon = themeBtn.querySelector('i'); if (icon) icon.className = dark ? 'fas fa-sun' : 'fas fa-moon';
+  }
+  themeBtn?.addEventListener('click', () => {
+    document.body.classList.toggle('dark');
+    try { localStorage.setItem('presethub_theme', document.body.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}
+    syncThemeBtn();
+  });
+  syncThemeBtn();
+
   document.addEventListener('click', e => { if (e.target.closest('[data-cd-reload]')) location.reload(); });
   load();
 })();
