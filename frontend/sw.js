@@ -1,3 +1,35 @@
+// ============================================================
+// Monetag Ad Service Worker — 3 Zones
+// (Ye lines sabse upar rehni chahiye, Monetag docs ke mutabik)
+// ============================================================
+
+// Zone 1 — 5gvci.com
+self.options = {
+  domain: "5gvci.com",
+  zoneId: 12578514
+};
+self.lary = "";
+importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
+
+// Zone 2 — 3nbf4.com (zoneId 12578557)
+self.options = {
+  domain: "3nbf4.com",
+  zoneId: 12578557
+};
+self.lary = "";
+importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
+
+// Zone 3 — 3nbf4.com (zoneId 12578639)
+self.options = {
+  domain: "3nbf4.com",
+  zoneId: 12578639
+};
+self.lary = "";
+importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
+
+// ============================================================
+// PresetHub Service Worker (original code)
+// ============================================================
 const STATIC_CACHE = 'presethub-static-v27';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
@@ -116,7 +148,6 @@ self.addEventListener('message', e => {
   })());
 });
 
-
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (_) { data = { body: event.data?.text?.() || 'You have a new PresetHub notification.' }; }
@@ -137,7 +168,7 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   const target = event.notification.data?.url || '/';
   event.waitUntil((async () => {
-    const clients = await self.clients.matchAll({ type:'window', includeUncontrolled:true });
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of clients) {
       if ('focus' in client) { await client.focus(); if ('navigate' in client) await client.navigate(target); return; }
     }
