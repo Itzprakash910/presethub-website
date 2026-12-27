@@ -7,7 +7,7 @@ const cors = require('cors');
 const path = require('path');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const rateLimit = require('./utils/rateLimit'); // express-rate-limit with MongoDB-backed counters
+const rateLimit = require('./utils/rateLimit');
 const cookieParser = require('cookie-parser');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -39,8 +39,7 @@ const { startBot, stopBot, getBotStatus } = require('./bot');
 let SEO_TRACKING_TAG = '';
 let httpServer = null;
 const app = express();
-// Public content API that Google must be able to read (it renders the homepage and listing pages with these calls).
-// Private/sensitive endpoints stay disallowed. Longest matching rule wins, so the Allow lines override "Disallow: /api/".
+
 const ROBOTS_TXT = `# Search engines and all other crawlers
 User-agent: *
 Allow: /
@@ -61,7 +60,6 @@ Disallow: /api/
 Disallow: /admin
 Disallow: /s/
 
-# AI search and answer engines (allowed: we want to be found and cited)
 User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
 User-agent: Claude-SearchBot
@@ -86,7 +84,6 @@ Disallow: /api/
 Disallow: /admin
 Disallow: /s/
 
-# AI training crawlers (owner choice: currently allowed; change to Disallow: / to opt out)
 User-agent: GPTBot
 User-agent: ClaudeBot
 User-agent: Google-Extended
@@ -112,7 +109,6 @@ Sitemap: https://presethub.site/sitemap.xml
 `;
 const PORT = Number(process.env.PORT || 4000);
 
-// ============ PATH DETECTION ============
 let projectRoot = path.join(__dirname, '..');
 let frontendRoot = path.join(projectRoot, 'frontend');
 if (!fs.existsSync(frontendRoot)) {
@@ -125,7 +121,6 @@ const SITE_CREATOR = 'Omprakash (HeyOmii)';
 const SITE_SOCIAL = 'https://www.instagram.com/heyomii_____08?stkn=cHQ5M3B4NzY0aGZn';
 const ICONS_CSS = '/icons.css?v=3.26.2';
 
-// ============ ENV CHECKS ============
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   if (process.env.NODE_ENV === 'production') {
     console.error('❌ JWT_SECRET required (32+ chars)');
@@ -137,7 +132,6 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
 async function ensureAdminUser() {
   const email = String(process.env.ADMIN_EMAIL || '').toLowerCase().trim();
   const { User } = require('./models');
-  // Placeholder accounts are reported, but never deleted or created automatically.
   try {
     const fake = await User.find({ role: 'admin', email: /@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i }).select('email').lean();
     if (fake.length) require('./utils/alerts').adminAlert({ type: 'security', severity: 'critical', title: 'Placeholder ADMIN account exists - delete it now', fingerprint: 'fake-admin', throttleMs: 12 * 60 * 60 * 1000, details: { accounts: fake.map(f => f.email).join(', '), fix: 'Run npm run delete-placeholder-admins, or remove the account deliberately in the admin panel.' } });
@@ -145,30 +139,20 @@ async function ensureAdminUser() {
   if (email && /@(example\.(com|org|net)|test\.com|domain\.com)$|^your-admin-email@/i.test(email)) {
     console.warn('⚠️ ADMIN_EMAIL is a placeholder address; no admin privileges or accounts are created from this value.');
   }
-  // Intentionally no startup account creation or privilege escalation.
 }
 
 async function autoPublishPendingPresets() {
   try {
     const { Preset, User } = require('./models');
-    // Remove obsolete plaintext Telegram/API tokens left by pre-v2.9 builds.
     await User.collection.updateMany({ token: { $exists: true } }, { $unset: { token: '' } }).catch(() => {});
-    // New uploads are published immediately, so "pending" only exists for old data. Approving every pending
-    // preset on EVERY restart would silently undo admin moderation, so this migration is now opt-in:
-    // set AUTO_PUBLISH_LEGACY_PENDING=on for one deploy, then remove it.
     if (String(process.env.AUTO_PUBLISH_LEGACY_PENDING || '').toLowerCase() !== 'on') return;
-    const result = await Preset.updateMany(
-      { status: 'pending' },
-      { $set: { status: 'approved' } }
-    );
+    const result = await Preset.updateMany({ status: 'pending' }, { $set: { status: 'approved' } });
     if (result.modifiedCount) console.log(`✅ Auto-published ${result.modifiedCount} legacy preset(s).`);
   } catch (err) {
     console.warn('⚠️ Legacy preset auto-publish skipped:', err.message);
   }
 }
 
-
-// ============ ENSURE FOLDERS ============
 function ensureStructure() {
   const dirs = [path.join(projectRoot, 'backups')];
   for (const dir of dirs) {
@@ -186,15 +170,9 @@ function ensureStructure() {
       name:'PresetHub – Free & Premium Lightroom Presets Marketplace',
       short_name:'PresetHub',
       description:'Discover, preview, download and sell free and premium Lightroom presets by creators on PresetHub.',
-      id:'/',
-      start_url:'/',
-      scope:'/',
-      display:'standalone',
-      orientation:'portrait-primary',
-      theme_color:'#d4a373',
-      background_color:'#f8f6f2',
-      lang:'en-IN',
-      dir:'ltr',
+      id:'/', start_url:'/', scope:'/', display:'standalone',
+      orientation:'portrait-primary', theme_color:'#d4a373', background_color:'#f8f6f2',
+      lang:'en-IN', dir:'ltr',
       icons:[
         {src:'/assets/icons/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any maskable'},
         {src:'/assets/icons/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}
@@ -210,8 +188,6 @@ function ensureStructure() {
   for (const [name, content] of Object.entries(required)) {
     const file = path.join(frontendRoot, name);
     try {
-      // manifest.json is generated by the server so PWA shortcuts stay in sync
-      // after every deploy instead of leaving an older manifest on disk.
       if (name === 'manifest.json' || !fs.existsSync(file)) fs.writeFileSync(file, content);
     } catch (err) {
       console.warn(`⚠️  Cannot write ${file}:`, err.message);
@@ -227,6 +203,256 @@ function ensureStructure() {
         fs.writeFileSync(file, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | PresetHub</title><meta name="robots" content="index,follow"><link rel="stylesheet" href="/style.css"></head><body><main class="container" style="padding:40px 0"><a class="logo" href="/"><img class="brand-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub logo">Preset<span>Hub</span></a><h1>${title}</h1><p>PresetHub information page.</p></main></body></html>`);
       }
     } catch (err) { console.warn(`⚠️ Cannot create ${file}:`, err.message); }
+  }
+}
+try { ensureStructure(); } catch (err) { console.error('ensureStructure error:', err); }
+
+app.disable('x-powered-by');
+const SITE_HOST = (() => { try { return new URL(SITE_URL).host.toLowerCase(); } catch (_) { return 'presethub.site'; } })();
+app.set('trust proxy', Number.isInteger(Number(process.env.TRUST_PROXY_HOPS)) && process.env.TRUST_PROXY_HOPS !== '' ? Number(process.env.TRUST_PROXY_HOPS) : 1);
+
+app.use((req, res, next) => {
+  if (process.env.NODE_ENV === 'production' && req.headers['x-forwarded-proto'] === 'http') {
+    const reqHost = String(req.headers.host || '').toLowerCase();
+    const okHosts = new Set([SITE_HOST, `www.${SITE_HOST}`, String(process.env.RENDER_EXTERNAL_HOSTNAME || '').toLowerCase()].filter(Boolean));
+    return res.redirect(301, `https://${okHosts.has(reqHost) ? reqHost : SITE_HOST}${req.originalUrl}`);
+  }
+  next();
+});
+app.use((req, res, next) => {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (host === 'www.presethub.site' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return res.redirect(301, `https://presethub.site${req.originalUrl}`);
+  }
+  next();
+});
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(ROBOTS_TXT);
+});
+
+const allowedOrigins = new Set(
+  [process.env.CLIENT_URL, SITE_URL, 'https://www.presethub.site'].filter(Boolean).map(x => x.replace(/\/+$/, ''))
+);
+
+const TURNSTILE_HOSTS = require('./utils/captcha').enabled() ? ['https://challenges.cloudflare.com'] : [];
+
+app.use(require('./utils/siteControls').blockedIpGuard);
+
+// ============ SECURITY (Helmet) — updated CSP ============
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: [
+        "https://www.googletagmanager.com",
+        "https://connect.facebook.net",
+        "'self'",
+        "https://pagead2.googlesyndication.com",
+        "https://googleads.g.doubleclick.net",
+        "https://checkout.razorpay.com", "https://api.razorpay.com",
+        "https://cdn.ampproject.org",
+        // Monetag Vignette Banner SW + Telegram Mini App SDK
+        "https://5gvci.com",
+        "https://3nbf4.com",
+        "https://libtl.com",
+        "https://*.libtl.com",
+        ...TURNSTILE_HOSTS
+      ],
+      scriptSrcElem: [
+        "'self'",
+        "https://www.googletagmanager.com",
+        "https://connect.facebook.net",
+        "https://pagead2.googlesyndication.com",
+        "https://googleads.g.doubleclick.net",
+        "https://checkout.razorpay.com", "https://api.razorpay.com",
+        "https://cdn.ampproject.org",
+        "https://5gvci.com",
+        "https://3nbf4.com",
+        "https://libtl.com",
+        "https://*.libtl.com",
+        ...TURNSTILE_HOSTS
+      ],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'", "data:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      connectSrc: [
+        "https://www.google-analytics.com",
+        "https://*.google-analytics.com",
+        "https://analytics.google.com",
+        "https://*.analytics.google.com",
+        "https://www.googletagmanager.com",
+        "https://www.facebook.com",
+        "https://connect.facebook.net",
+        "'self'",
+        "https://pagead2.googlesyndication.com",
+        "https://*.google.com",
+        "https://*.googlesyndication.com",
+        "https://*.doubleclick.net",
+        "https://5gvci.com",
+        "https://*.5gvci.com",
+        "https://3nbf4.com",
+        "https://*.3nbf4.com",
+        "https://libtl.com",
+        "https://*.libtl.com",
+      ].filter(Boolean),
+      frameSrc: [
+        "'self'",
+        "https://googleads.g.doubleclick.net",
+        "https://*.google.com",
+        "https://5gvci.com",
+        "https://*.5gvci.com",
+        "https://3nbf4.com",
+        "https://*.3nbf4.com",
+        "https://libtl.com",
+        "https://*.libtl.com",
+        ...TURNSTILE_HOSTS
+      ],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+      workerSrc: ["'self'", 'blob:'],
+      reportUri: ['/api/csp-report'],
+      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
+    }
+  },
+  crossOriginEmbedderPolicy: false,
+  strictTransportSecurity: process.env.NODE_ENV === 'production'
+    ? { maxAge: 31536000, includeSubDomains: process.env.HSTS_INCLUDE_SUBDOMAINS !== 'off', preload: process.env.HSTS_PRELOAD !== 'off' }
+    : false,
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin) return cb(null, true);
+    if (process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_CORS === 'true') return cb(null, true);
+    cb(null, allowedOrigins.has(origin.replace(/\/+$/, '')));
+  },
+  credentials: false,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
+app.use((req, res, next) => {
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), usb=(), serial=(), accelerometer=(), gyroscope=(), magnetometer=()');
+  next();
+});
+
+app.use(cookieParser());
+app.use(botGuard);
+app.use(status5xxWatcher);
+app.use(['/api/auth', '/api/payments', '/api/admin', '/api/users/me', '/api/creator'], (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
+
+function ensureCsrfCookie(req, res, next) {
+  if (!req.path.startsWith('/api/')) return next();
+  if (!req.cookies?.ph_csrf) {
+    res.cookie('ph_csrf', crypto.randomBytes(24).toString('hex'), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+      path: '/'
+    });
+  }
+  if (req.path.startsWith('/api/') && req.path !== '/api/csp-report' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.cookies?.ph_auth) {
+    const supplied = String(req.get('X-CSRF-Token') || '');
+    const expected = String(req.cookies.ph_csrf || '');
+    if (!supplied || !expected || supplied !== expected) {
+      securityAlert(req, 'CSRF validation failed on an authenticated request', { reason: supplied ? 'token mismatch' : 'token missing' }, 'warning', 15 * 60 * 1000);
+      return res.status(403).json({ error: 'CSRF validation failed. Refresh the page and try again.', code: 'CSRF_FAILED' });
+    }
+  }
+  next();
+}
+app.use(ensureCsrfCookie);
+
+morgan.token('path', req => String(req.originalUrl || '').split('?')[0]);
+app.use(morgan(process.env.NODE_ENV === 'production' ? ':remote-addr :method :path :status :res[content-length] - :response-time ms' : 'dev'));
+
+const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.API_LIMIT_PER_15MIN || 1200),
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Too many requests. Please try again later.' },
+  handler: (req, res, next, options) => { securityAlert(req, 'API rate limit exceeded (possible scraping / DoS)', { limit: options.max, window: '15 min' }, 'warning', 20 * 60 * 1000); res.status(429).json(options.message); }
+});
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 30,
+  skip: (req) => READ_METHODS.includes(req.method),
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please try again later.' },
+  handler: (req, res, next, options) => { securityAlert(req, 'Too many login/signup attempts blocked (possible brute force)', { limit: 30, window: '15 min', path: req.originalUrl.split('?')[0] }, 'critical', 20 * 60 * 1000); res.status(429).json(options.message); }
+});
+app.use('/api/', apiLimiter);
+app.use('/api/auth', authLimiter);
+
+const writeLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 60,
+  skip: (req) => READ_METHODS.includes(req.method),
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Too many write requests. Please slow down.' }
+});
+app.use('/api/presets', writeLimiter);
+app.use('/api/texts', writeLimiter);
+app.use('/api/comments', writeLimiter);
+app.use('/api/reviews', writeLimiter);
+app.use('/api/chat', writeLimiter);
+
+app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '10kb' }), (req, res) => {
+  try {
+    const r = (req.body && (req.body['csp-report'] || (Array.isArray(req.body) ? req.body[0]?.body : req.body))) || {};
+    const blocked = String(r['blocked-uri'] || r.blockedURL || r.blockedUri || '').slice(0, 200);
+    const directive = String(r['violated-directive'] || r.effectiveDirective || '').slice(0, 80);
+    if (!/^(chrome|moz|safari|edge)-extension|^(about|data|blob|inline|eval)$/i.test(blocked)) {
+      securityAlert(req, 'CSP violation reported by a browser', { directive, blocked, page: String(r['document-uri'] || r.documentURL || '').slice(0, 200) }, 'info', 60 * 60 * 1000);
+    }
+  } catch (_) {}
+  res.status(204).end();
+});
+app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
+app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 1000 }));
+app.use(securityGuard);
+app.use('/api', require('./utils/siteControls').maintenanceGuard);
+
+const denyHits = new Map();
+app.use('/api', (req, res, next) => {
+  res.on('finish', () => {
+    if (![401, 403].includes(res.statusCode)) return;
+    if (/^\/api\/auth\/(me|refresh-token)/.test(req.path)) return;
+    const now = Date.now(), ip = req.ip || 'unknown';
+    const h = (denyHits.get(ip) || []).filter(t => now - t < 5 * 60 * 1000); h.push(now); denyHits.set(ip, h);
+    if (denyHits.size > 5000) denyHits.clear();
+    if (h.length === 25) securityAlert(req, 'Many access-denied answers from one visitor (probing for other users\' data or admin URLs?)', { denied5min: h.length, path: String(req.originalUrl || '').slice(0, 120) }, 'warning', 30 * 60 * 1000);
+  });
+  next();
+});
+
+// ============ GRIDFS /media route (unchanged — see original) ============
+app.get('/media/:id', require('./middleware/auth').optionalAuth, async (req, res, next) => {
+  try {
+    const mongoose = require('mongoose');
+    const { Preset, Order } = require('./models');
+    const { canDownloadPreset } = require('./utils/presetAccess');
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).end();
+    const db = mongoose.connection.db;
+    if (!db) return res.status(503).json({ error: 'Database unavailable' });
+    const id = new mongoose.Types.ObjectId(req.params.id);
+    const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: 'presethub_media' });
+    const meta = await db.collection('presethub_media.files').findOne({ _id: id });
+    if (!meta) {
+      const telegramStorage = require('./config/telegramStorage');
+      const telegramFile = await telegramStorage.openTelegramMedia(id.toString());
+      if (!telegramFile) return res.status(404).end();
+      const tm = telegramFile.mech (err) { console.warn(`⚠️ Cannot create ${file}:`, err.message); }
   }
 }
 
