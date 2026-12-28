@@ -65,9 +65,9 @@
         <td class="cd-main" data-label="Amount">${inr(x.amount)}</td>
         <td data-label="Method">${esc(String(x.method || '').toUpperCase())}</td>
         <td data-label="To">${esc(x.destination)}</td>
-        <td class="cd-status-cell" data-label="Status"><span class="cd-badge ${x.status === 'paid' ? 'ok' : x.status === 'rejected' ? 'bad' : 'warn'}">${esc(x.status)}</span>${x.reference ? `<div class="cd-muted">Ref: ${esc(x.reference)}</div>` : ''}${x.note ? `<div class="cd-muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
+        <td class="cd-status-cell" data-label="Status"><span class="cd-badge ${x.status === 'paid' ? 'ok' : ['rejected', 'failed'].includes(x.status) ? 'bad' : 'warn'}">${esc(x.status)}</span><div class="cd-muted">${esc(x.settlementSource || x.provider || 'manual')}</div>${x.gatewayStatus ? `<div class="cd-muted">RazorpayX: ${esc(x.gatewayStatus)}</div>` : ''}${x.reference ? `<div class="cd-muted">Ref: ${esc(x.reference)}</div>` : ''}${x.note ? `<div class="cd-muted">${esc(x.note)}</div>` : ''}</td></tr>`).join('');
     const pd = d.payoutDetails;
-    const hasOpen = d.payouts.some(x => x.status === 'requested' || x.status === 'approved');
+    const hasOpen = d.payouts.some(x => ['requested', 'approved', 'processing'].includes(x.status));
     const canRequest = pd.configured && pd.method && m.available >= m.minPayout && !hasOpen;
     // One clear reason when the request button is off, so the creator knows what to do next.
     const payoutHint = !pd.configured ? 'Payouts are not active yet. Please check back later.'
@@ -136,6 +136,7 @@
       <div class="cd-two">
         <section class="cd-card" id="cdPayout" aria-label="Request payout">
           <h2><i class="fas fa-money-bill-transfer" aria-hidden="true"></i> Request payout</h2>
+          <p class="cd-muted">${pd.automatic ? 'RazorpayX is active. Approved payout requests are sent automatically.' : 'RazorpayX is not configured. Payout requests are reviewed and transferred manually by the admin.'}</p>
           ${pd.method ? `<p class="cd-muted">Paid to: <b>${esc(pd.masked)}</b></p>` : ''}
           ${payoutHint ? `<p class="cd-notice">${esc(payoutHint)}</p>` : ''}
           <form class="cd-form cd-mt" id="cdPayoutForm">
@@ -236,8 +237,15 @@
     pf?.addEventListener('submit', async e => {
       e.preventDefault();
       const amount = Number(new FormData(pf).get('amount'));
-      if (!confirm(`Request a payout of ${inr(amount)}? It will be paid after admin review.`)) return;
-      try { await api('/creator/payouts', { method: 'POST', body: JSON.stringify({ amount }) }); toast('Payout requested'); load(); }
+      const automatic = Boolean(state.data?.payoutDetails?.automatic);
+      if (!confirm(`Request a payout of ${inr(amount)}? ${automatic ? 'It will be sent automatically via RazorpayX.' : 'It will be paid after admin review.'}`)) return;
+      try {
+        const result = await api('/creator/payouts', { method: 'POST', body: JSON.stringify({ amount }) });
+        toast(result.status === 'failed'
+          ? 'Automatic payout failed; the amount is available again.'
+          : result.provider === 'razorpayx' ? 'Payout sent to RazorpayX for processing.' : 'Payout requested');
+        load();
+      }
       catch (err) { toast(err.message, 'err'); }
     });
   }

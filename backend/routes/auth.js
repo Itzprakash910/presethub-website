@@ -487,7 +487,7 @@ router.delete('/account', auth, async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (user.role === 'admin') return res.status(403).json({ error: 'Admin accounts cannot be deleted from the user settings.' });
-    if (await require('../models').Payout.exists({ userId: user._id, status: { $in: ['requested', 'approved'] } })) {
+    if (await require('../models').Payout.exists({ userId: user._id, status: { $in: ['requested', 'approved', 'processing'] } })) {
       return res.status(409).json({ error: 'You have a payout that is still being processed. Please wait until it is paid or rejected, then delete your account.', code: 'PAYOUT_PENDING' });
     }
     if (!user.password || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ error: 'Password is incorrect' });

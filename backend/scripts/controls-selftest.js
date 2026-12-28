@@ -28,6 +28,7 @@ ok(m('POST', '/api/presets').status === 503 && m('DELETE', '/api/comments/1').st
 ok(m('GET', '/api/presets').next, 'browsing (GET) still works in maintenance');
 ok(m('POST', '/api/auth/login').next && m('POST', '/api/admin/controls/maintenance').next, 'login and the admin panel still work');
 ok(m('POST', '/api/payments/razorpay/webhook').next, 'payment confirmations still arrive');
+ok(m('POST', '/api/payments/razorpay/payout-webhook').next, 'RazorpayX payout confirmations still arrive');
 ok(m('POST', '/api/auth/signup').status === 503, 'signup is paused in maintenance');
 sc.state.maintenance = { on: false, message: '' };
 ok(m('POST', '/api/presets').next, 'normal mode lets everything through');

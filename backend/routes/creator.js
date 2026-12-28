@@ -10,6 +10,7 @@
  * (see admin routes) and the bank reference is recorded. No automatic bank transfer happens here.
  */
 const express = require('express');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
 const { Preset, TextPost, User, Order, Payout } = require('../models');
@@ -22,12 +23,15 @@ const { adminAlert } = require('../utils/alerts');
 const { createNotification } = require('../utils/notifications');
 const { textPostLimiter } = require('../utils/security');
 const rateLimit = require('../utils/rateLimit');
+const razorpayx = require('../utils/razorpayx');
+const { dispatchAutomaticPayout } = require('../utils/creatorPayoutService');
 
 const router = express.Router();
 const payoutLimiter = rateLimit({ windowMs: 24 * 60 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: r => `u:${r.user?.id || r.ip}`, handler: (req, res) => res.status(429).json({ error: 'Too many payout requests today. Try again tomorrow.' }) });
 const detailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: r => `u:${r.user?.id || r.ip}`, handler: (req, res) => res.status(429).json({ error: 'Too many changes. Try again later.' }) });
 
-const COMMITTED = ['requested', 'approved', 'paid'];
+const OPEN_PAYOUTS = ['requested', 'approved', 'processing'];
+const COMMITTED = [...OPEN_PAYOUTS, 'paid'];
 
 // Aggregates the creator's money in paise. Shared with admin views.
 async function earningsFor(userId) {
@@ -45,7 +49,7 @@ async function earningsFor(userId) {
   const committedPaise = COMMITTED.reduce((s, k) => s + (by[k]?.paise || 0), 0);
   return {
     earnedPaise, committedPaise, paidPaise: by.paid?.paise || 0,
-    pendingPaise: (by.requested?.paise || 0) + (by.approved?.paise || 0),
+    pendingPaise: (by.requested?.paise || 0) + (by.approved?.paise || 0) + (by.processing?.paise || 0),
     availablePaise: P.balance({ earnedPaise, committedPaise }),
     salesCount: sales[0]?.n || 0, salesGrossPaise: grossSalesPaise, tipsCount: tips[0]?.n || 0, tipsGrossPaise: grossTipsPaise,
     presetIds
@@ -86,7 +90,7 @@ router.get('/dashboard', auth, async (req, res) => {
   const viralTexts = texts.filter(t => t.viralNotifiedAt).map(t => ({ id: String(t._id), title: t.title || t.text.slice(0, 60), copies: t.copies, viralAt: t.viralNotifiedAt }));
   const pt = presetTotals[0] || {}, tt = textTotals[0] || {};
   const level = creatorLevel(presets.reduce((s, p) => s + Number(p.downloads || 0), 0));
-  const payouts = await Payout.find({ userId: uid }).sort({ createdAt: -1 }).limit(20).select('amountPaise method destinationMasked status reference createdAt processedAt adminNote').lean();
+  const payouts = await Payout.find({ userId: uid }).sort({ createdAt: -1 }).limit(20).select('amountPaise method provider settlementSource gatewayPayoutStatus destinationMasked status reference createdAt processedAt adminNote').lean();
 
   res.set('Cache-Control', 'no-store');
   res.json({
@@ -110,8 +114,8 @@ router.get('/dashboard', auth, async (req, res) => {
     presets: presets.map(p => ({ id: String(p._id), name: p.name, category: p.category, price: p.price, downloads: p.downloads, views: p.views, likes: (p.likes || []).length, status: p.status, viral: !!p.viralNotifiedAt, createdAt: p.createdAt })),
     texts: texts.map(t => ({ id: String(t._id), title: t.title || '', text: t.text.slice(0, 160), category: t.category, copies: t.copies, likes: (t.likes || []).length, shares: t.shares, views: t.views, comments: t.commentsCount, status: t.status, viral: !!t.viralNotifiedAt, createdAt: t.createdAt })),
     series,
-    payoutDetails: { configured: isKeyConfigured(), method: user.payoutMethod || '', masked: user.payoutMasked || '', updatedAt: user.payoutUpdatedAt || null },
-    payouts: payouts.map(x => ({ id: String(x._id), amount: rupees(x.amountPaise), method: x.method, destination: x.destinationMasked, status: x.status, reference: x.reference || '', note: x.adminNote || '', createdAt: x.createdAt, processedAt: x.processedAt }))
+    payoutDetails: { configured: isKeyConfigured(), automatic: razorpayx.isConfigured(), method: user.payoutMethod || '', masked: user.payoutMasked || '', updatedAt: user.payoutUpdatedAt || null },
+    payouts: payouts.map(x => ({ id: String(x._id), amount: rupees(x.amountPaise), method: x.method, provider: x.provider, settlementSource: x.settlementSource || '', gatewayStatus: x.gatewayPayoutStatus || '', destination: x.destinationMasked, status: x.status, reference: x.reference || '', note: x.adminNote || '', createdAt: x.createdAt, processedAt: x.processedAt }))
   });
 });
 
@@ -119,7 +123,7 @@ router.get('/dashboard', auth, async (req, res) => {
 router.get('/payout-details', auth, async (req, res) => {
   const u = await User.findById(req.user.id).select('payoutMethod payoutMasked payoutUpdatedAt').lean();
   res.set('Cache-Control', 'no-store');
-  res.json({ configured: isKeyConfigured(), method: u?.payoutMethod || '', masked: u?.payoutMasked || '', updatedAt: u?.payoutUpdatedAt || null });
+  res.json({ configured: isKeyConfigured(), automatic: razorpayx.isConfigured(), method: u?.payoutMethod || '', masked: u?.payoutMasked || '', updatedAt: u?.payoutUpdatedAt || null });
 });
 
 router.put('/payout-details', auth, detailLimiter, textPostLimiter, async (req, res) => {
@@ -128,7 +132,7 @@ router.put('/payout-details', auth, detailLimiter, textPostLimiter, async (req, 
   const holder = P.validateName(b.accountHolder);
   if (!holder) return res.status(400).json({ error: 'Enter the account holder name (3–100 characters).' });
   // A pending payout must not be redirected to new details.
-  if (await Payout.exists({ userId: req.user.id, status: { $in: ['requested', 'approved'] } })) return res.status(400).json({ error: 'You have a payout in progress. Change details after it is completed.' });
+  if (await Payout.exists({ userId: req.user.id, status: { $in: OPEN_PAYOUTS } })) return res.status(400).json({ error: 'You have a payout in progress. Change details after it is completed.' });
   let method, payload, masked;
   if (b.method === 'upi') {
     const upi = P.validateUpi(b.upi);
@@ -147,16 +151,16 @@ router.put('/payout-details', auth, detailLimiter, textPostLimiter, async (req, 
 
 // ---------- payouts ----------
 router.get('/payouts', auth, async (req, res) => {
-  const rows = await Payout.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(100).select('amountPaise method destinationMasked status reference adminNote createdAt processedAt').lean();
+  const rows = await Payout.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(100).select('amountPaise method provider settlementSource gatewayPayoutStatus destinationMasked status reference adminNote createdAt processedAt').lean();
   res.set('Cache-Control', 'no-store');
-  res.json({ items: rows.map(x => ({ id: String(x._id), amount: rupees(x.amountPaise), method: x.method, destination: x.destinationMasked, status: x.status, reference: x.reference || '', note: x.adminNote || '', createdAt: x.createdAt, processedAt: x.processedAt })) });
+  res.json({ items: rows.map(x => ({ id: String(x._id), amount: rupees(x.amountPaise), method: x.method, provider: x.provider, settlementSource: x.settlementSource || '', gatewayStatus: x.gatewayPayoutStatus || '', destination: x.destinationMasked, status: x.status, reference: x.reference || '', note: x.adminNote || '', createdAt: x.createdAt, processedAt: x.processedAt })) });
 });
 
 router.post('/payouts', auth, payoutLimiter, async (req, res) => {
   if (!isKeyConfigured()) return res.status(503).json({ error: 'Payouts are not available yet.' });
   const user = await User.findById(req.user.id).select('payoutMethod payoutEnc payoutMasked username').lean();
   if (!user?.payoutEnc) return res.status(400).json({ error: 'Add your UPI or bank details before requesting a payout.' });
-  if (await Payout.exists({ userId: req.user.id, status: { $in: ['requested', 'approved'] } })) return res.status(400).json({ error: 'You already have a payout in progress.' });
+  if (await Payout.exists({ userId: req.user.id, status: { $in: OPEN_PAYOUTS } })) return res.status(400).json({ error: 'You already have a payout in progress.' });
   const amountPaise = P.toPaise(req.body?.amount);
   const min = P.MIN_PAYOUT_PAISE();
   if (!Number.isSafeInteger(amountPaise) || amountPaise < min) return res.status(400).json({ error: `Minimum payout is ₹${min / 100}.` });
@@ -164,27 +168,39 @@ router.post('/payouts', auth, payoutLimiter, async (req, res) => {
   if (amountPaise > before.availablePaise) return res.status(400).json({ error: `Available balance is ₹${before.availablePaise / 100}.` });
 
   // Snapshot the destination now, so later detail changes do not affect this request.
-  const payout = await Payout.create({ userId: req.user.id, amountPaise, method: user.payoutMethod, destinationMasked: user.payoutMasked || '', destinationEnc: user.payoutEnc, status: 'requested' });
+  const automatic = razorpayx.isConfigured();
+  const payout = await Payout.create({
+    userId: req.user.id, amountPaise, method: user.payoutMethod,
+    provider: automatic ? 'razorpayx' : 'manual',
+    destinationMasked: user.payoutMasked || '', destinationEnc: user.payoutEnc,
+    status: automatic ? 'processing' : 'requested',
+    idempotencyKey: automatic ? crypto.randomUUID() : ''
+  });
 
   // Guard against two requests racing past the checks above: re-count and roll back if the limits were exceeded.
   const after = await earningsFor(req.user.id);
-  const openCount = await Payout.countDocuments({ userId: req.user.id, status: { $in: ['requested', 'approved'] } });
+  const openCount = await Payout.countDocuments({ userId: req.user.id, status: { $in: OPEN_PAYOUTS } });
   if (after.committedPaise > after.earnedPaise || openCount > 1) {
     await Payout.deleteOne({ _id: payout._id });
     return res.status(409).json({ error: 'Another payout request was made at the same time. Please check your balance and try again.' });
   }
   // Small payouts are approved automatically (limit from PAYOUT_AUTO_APPROVE_RUPEES). Money is still sent by the admin.
-  const autoLimit = Math.round(Number(process.env.PAYOUT_AUTO_APPROVE_RUPEES || 500) * 100);
-  let status = 'requested';
-  if (amountPaise <= autoLimit) {
-    await Payout.updateOne({ _id: payout._id, status: 'requested' }, { $set: { status: 'approved', adminNote: 'Auto-approved (small amount)', processedAt: new Date() } });
-    status = 'approved';
+  let status = payout.status;
+  if (automatic) {
+    const updated = await dispatchAutomaticPayout(payout._id);
+    status = updated?.status || 'processing';
+  } else {
+    const autoLimit = Math.round(Number(process.env.PAYOUT_AUTO_APPROVE_RUPEES || 500) * 100);
+    if (amountPaise <= autoLimit) {
+      await Payout.updateOne({ _id: payout._id, status: 'requested' }, { $set: { status: 'approved', adminNote: 'Auto-approved (small amount)', processedAt: new Date() } });
+      status = 'approved';
+    }
+    await createNotification(req.user.id, 'payout', status === 'approved'
+      ? `💸 Payout of ₹${amountPaise / 100} is approved and will be sent shortly.`
+      : `💸 Payout request of ₹${amountPaise / 100} received. It will be paid within a few working days.`, '/creator.html', 'Payout update');
+    adminAlert({ type: 'payment', severity: 'info', title: `Payout requested: ₹${amountPaise / 100}`, details: { payoutId: String(payout._id), creator: user.username, method: user.payoutMethod, amountRupees: amountPaise / 100 }, email: false });
   }
-  await createNotification(req.user.id, 'payout', status === 'approved'
-    ? `💸 Payout of ₹${amountPaise / 100} is approved and will be sent shortly.`
-    : `💸 Payout request of ₹${amountPaise / 100} received. It will be paid within a few working days.`, '/creator.html', 'Payout update');
-  adminAlert({ type: 'payment', severity: 'info', title: `Payout requested: ₹${amountPaise / 100}`, details: { payoutId: String(payout._id), creator: user.username, method: user.payoutMethod, amountRupees: amountPaise / 100 }, email: false });
-  res.status(201).json({ success: true, id: String(payout._id), amount: amountPaise / 100, status });
+  res.status(201).json({ success: true, id: String(payout._id), amount: amountPaise / 100, status, provider: automatic ? 'razorpayx' : 'manual' });
 });
 
 // ---------- Pro perks: colour theme (Pro members only; the colour is applied on the site) ----------

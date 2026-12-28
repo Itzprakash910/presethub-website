@@ -60,7 +60,6 @@ async function markOrderPaid(order, payload) {
       $set: {
         status: 'paid',
         paymentId: String(payload.paymentId || order.gatewayPaymentId || ''),
-        gatewayPaymentId: String(payload.paymentId || order.gatewayPaymentId || ''),
         utr: String(payload.utr || '').slice(0, 80),
         paidAt: payload.completedAt && Number.isFinite(Date.parse(payload.completedAt)) ? new Date(payload.completedAt) : new Date()
       },

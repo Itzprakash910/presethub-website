@@ -419,7 +419,7 @@ app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'app
   } catch (_) {}
   res.status(204).end();
 });
-app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
+app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook', '/api/payments/razorpay/payout-webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 1000 }));
 app.use(securityGuard);
 app.use('/api', require('./utils/siteControls').maintenanceGuard);
@@ -661,7 +661,7 @@ app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'app
   } catch (_) {}
   res.status(204).end();
 });
-app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
+app.use(express.json({ limit: '200kb', verify: (req, res, buf) => { if (['/api/payments/razorpay/webhook', '/api/payments/razorpay/payout-webhook'].includes(String(req.originalUrl || '').split('?')[0])) req.rawBody = Buffer.from(buf); } }));
 app.use(express.urlencoded({ extended: true, limit: '2mb', parameterLimit: 1000 }));
 app.use(securityGuard); // blocks NoSQL/prototype injection + probes and alerts the admin
 app.use('/api', require('./utils/siteControls').maintenanceGuard);

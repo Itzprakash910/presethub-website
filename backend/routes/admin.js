@@ -14,6 +14,8 @@ const { decrypt, isKeyConfigured } = require('../utils/crypto');
 const { createNotification: notifyUser } = require('../utils/notifications');
 const { getDbUsage, adminAlert } = require('../utils/alerts');
 const { getPlans, isProUser } = require('../utils/plans');
+const razorpayx = require('../utils/razorpayx');
+const { dispatchAutomaticPayout } = require('../utils/creatorPayoutService');
 const { getBotStatus } = require('../bot');
 const { deleteFromMongo, uploadToMongo } = require('../config/mongoStorage');
 const { uploadAdImage, uploadConcurrency, validateParsedUploads, safeImageContentType } = require('../middleware/upload');
@@ -2091,7 +2093,7 @@ router.put('/reports/:id', async (req, res) => {
 router.get('/payouts', async (req, res) => {
   try {
     const f = {};
-    if (['requested', 'approved', 'paid', 'rejected'].includes(String(req.query.status))) f.status = req.query.status;
+    if (['requested', 'approved', 'processing', 'paid', 'rejected', 'failed'].includes(String(req.query.status))) f.status = req.query.status;
     const { skip, limit, page } = paginate(req.query.page, req.query.limit || 30);
     const [rows, total] = await Promise.all([
       Payout.find(f).sort({ createdAt: -1 }).skip(skip).limit(limit).populate('userId', 'name username email').lean(),
@@ -2100,12 +2102,26 @@ router.get('/payouts', async (req, res) => {
     res.json({
       items: rows.map(x => ({
         id: String(x._id), creator: x.userId?.name || x.userId?.username || '—', creatorEmail: x.userId?.email || '', creatorId: String(x.userId?._id || ''),
-        amount: Math.round(x.amountPaise) / 100, method: x.method, destination: x.destinationMasked, status: x.status,
+        amount: Math.round(x.amountPaise) / 100, method: x.method, provider: x.provider || 'manual', settlementSource: x.settlementSource || '',
+        gatewayStatus: x.gatewayPayoutStatus || '', gatewayPayoutId: x.gatewayPayoutId || '',
+        destination: x.destinationMasked, status: x.status,
         reference: x.reference || '', note: x.adminNote || '', createdAt: x.createdAt, processedAt: x.processedAt
       })),
       total, page, pages: Math.max(1, Math.ceil(total / limit))
     });
   } catch (e) { res.status(500).json({ error: 'Failed to load payouts' }); }
+});
+
+router.post('/payouts/:id/retry', async (req, res) => {
+  if (!validObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid ID' });
+  if (!razorpayx.isConfigured()) return res.status(503).json({ error: 'RazorpayX payouts are not configured.' });
+  const payout = await Payout.findById(req.params.id).select('provider status').lean();
+  if (!payout) return res.status(404).json({ error: 'Payout not found' });
+  if (payout.provider !== 'razorpayx' || payout.status !== 'processing') {
+    return res.status(409).json({ error: 'Only an unresolved RazorpayX payout can be retried.' });
+  }
+  const updated = await dispatchAutomaticPayout(req.params.id);
+  res.json({ success: true, status: updated?.status || 'processing' });
 });
 
 // Full bank/UPI details are decrypted only on request and every view is recorded.
@@ -2132,11 +2148,11 @@ router.put('/payouts/:id', async (req, res) => {
   if (action === 'approve') { from = ['requested']; update = { status: 'approved', processedBy: byAdmin, processedAt: new Date(), adminNote: note }; }
   else if (action === 'paid') {
     if (!/^[A-Za-z0-9\-_\/]{6,60}$/.test(reference)) return res.status(400).json({ error: 'Enter the bank/UPI reference (6–60 letters or numbers).' });
-    from = ['requested', 'approved']; update = { status: 'paid', reference, processedBy: byAdmin, processedAt: new Date(), adminNote: note };
+    from = ['requested', 'approved', 'failed']; update = { status: 'paid', settlementSource: 'manual', reference, processedBy: byAdmin, processedAt: new Date(), adminNote: note };
   }
   else if (action === 'reject') {
     if (note.length < 3) return res.status(400).json({ error: 'Add a reason for rejecting (shown to the creator).' });
-    from = ['requested', 'approved']; update = { status: 'rejected', processedBy: byAdmin, processedAt: new Date(), adminNote: note };
+    from = ['requested', 'approved', 'failed']; update = { status: 'rejected', processedBy: byAdmin, processedAt: new Date(), adminNote: note };
   }
   else return res.status(400).json({ error: 'Invalid action' });
 
@@ -2300,16 +2316,17 @@ function csvCell(v) {
 }
 router.get('/payouts/export.csv', async (req, res) => {
   const f = {};
-  if (['requested', 'approved', 'paid', 'rejected'].includes(String(req.query.status))) f.status = req.query.status;
+  if (['requested', 'approved', 'processing', 'paid', 'rejected', 'failed'].includes(String(req.query.status))) f.status = req.query.status;
   const from = req.query.from ? new Date(String(req.query.from)) : null;
   const to = req.query.to ? new Date(String(req.query.to)) : null;
   if (from && !isNaN(from)) f.createdAt = { ...(f.createdAt || {}), $gte: from };
   if (to && !isNaN(to)) f.createdAt = { ...(f.createdAt || {}), $lte: new Date(to.getTime() + 86400000) };
   const rows = await Payout.find(f).sort({ createdAt: 1 }).limit(20000).populate('userId', 'name username email').lean();
-  const head = ['payout_id', 'requested_at', 'processed_at', 'creator', 'creator_email', 'amount_inr', 'method', 'destination_masked', 'status', 'reference', 'note'];
+  const head = ['payout_id', 'requested_at', 'processed_at', 'creator', 'creator_email', 'amount_inr', 'method', 'provider', 'settlement_source', 'gateway_status', 'gateway_payout_id', 'destination_masked', 'status', 'reference', 'note'];
   const lines = [head.join(',')].concat(rows.map(x => [
     String(x._id), x.createdAt?.toISOString(), x.processedAt?.toISOString() || '', x.userId?.name || x.userId?.username || '', x.userId?.email || '',
-    (Math.round(x.amountPaise) / 100).toFixed(2), x.method, x.destinationMasked, x.status, x.reference || '', x.adminNote || ''
+    (Math.round(x.amountPaise) / 100).toFixed(2), x.method, x.provider || 'manual', x.settlementSource || '', x.gatewayPayoutStatus || '', x.gatewayPayoutId || '',
+    x.destinationMasked, x.status, x.reference || '', x.adminNote || ''
   ].map(csvCell).join(',')));
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="payouts-${new Date().toISOString().slice(0, 10)}.csv"`);

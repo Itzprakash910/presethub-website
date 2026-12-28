@@ -82,7 +82,7 @@
 
   <section class="admin-card" id="payouts">
     <div class="admin-section-head"><div><span class="eyebrow">CREATORS</span><h2><i class="fas fa-money-bill-transfer"></i> Payouts</h2></div>
-      <div class="v32-toolbar"><select id="poStatus" aria-label="Status"><option value="requested">Requested</option><option value="approved">Approved</option><option value="paid">Paid</option><option value="rejected">Rejected</option></select><input type="date" id="poFrom" aria-label="From date"><input type="date" id="poTo" aria-label="To date"><button class="btn btn-outline btn-sm" id="poExport" type="button"><i class="fas fa-file-csv"></i> Export CSV</button></div>
+      <div class="v32-toolbar"><select id="poStatus" aria-label="Status"><option value="requested">Requested</option><option value="approved">Approved</option><option value="processing">Processing</option><option value="paid">Paid</option><option value="rejected">Rejected</option><option value="failed">Failed</option></select><input type="date" id="poFrom" aria-label="From date"><input type="date" id="poTo" aria-label="To date"><button class="btn btn-outline btn-sm" id="poExport" type="button"><i class="fas fa-file-csv"></i> Export CSV</button></div>
     </div>
     <p class="admin-note">Creator ke bank/UPI details sirf "Show details" par dikhte hain. Har view admin log mein record hota hai. Paise bhejne ke baad UTR/reference zaroor daalein.</p>
     <p class="admin-note" id="poCount"></p>
@@ -227,7 +227,7 @@
   <div class="container footer-bottom"><span>© PresetHub</span><span>Secure Admin Console</span></div>
 </footer>
 <script src="/admin.js?v=3.26.2"></script>
-<script src="/admin-v32.js?v=3.26.2"></script>
+<script src="/admin-v32.js?v=3.26.3"></script>
 <script src="/admin-controls.js?v=3.26.2"></script>
 <script src="/admin-users.js?v=3.26.2"></script>
 <script src="/cookie-consent.js?v=3.26.5" defer></script>

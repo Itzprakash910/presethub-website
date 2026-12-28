@@ -31,7 +31,7 @@ function blockedIpGuard(req, res, next) {
 }
 
 // Read-only mode: browsing works, but changes (POST/PUT/PATCH/DELETE) are refused except login, payment webhooks and the admin panel.
-const SAFE_WRITES = [/^\/api\/admin(\/|$)/, /^\/api\/auth\/(login|login\/verify|logout|otp\/resend|refresh-token)$/, /^\/api\/payments\/[^/]+\/webhook$/, /^\/api\/csp-report$/];
+const SAFE_WRITES = [/^\/api\/admin(\/|$)/, /^\/api\/auth\/(login|login\/verify|logout|otp\/resend|refresh-token)$/, /^\/api\/payments\/[^/]+\/(?:webhook|payout-webhook)$/, /^\/api\/csp-report$/];
 function maintenanceGuard(req, res, next) {
   if (!state.maintenance.on || !req.path.startsWith('/api/')) return next();
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -54,6 +54,10 @@ const ENV_CHECKS = [
   ['RAZORPAY_KEY_ID', 'Payments', 'recommended', 'Razorpay API key id (rzp_test_... or rzp_live_...)'],
   ['RAZORPAY_KEY_SECRET', 'Payments', 'recommended', 'Razorpay API secret'],
   ['RAZORPAY_WEBHOOK_SECRET', 'Payments', 'recommended', 'Razorpay webhook secret'],
+  ['RAZORPAYX_KEY_ID', 'Payouts', 'optional', 'RazorpayX payouts API key ID; enables automatic creator withdrawals'],
+  ['RAZORPAYX_KEY_SECRET', 'Payouts', 'optional', 'RazorpayX payouts API secret'],
+  ['RAZORPAYX_ACCOUNT_NUMBER', 'Payouts', 'optional', 'RazorpayX account number for creator transfers'],
+  ['RAZORPAYX_WEBHOOK_SECRET', 'Payouts', 'optional', 'Signs RazorpayX payout status webhooks'],
   ['LEGAL_ENTITY_NAME', 'Legal', 'recommended', 'Shown on Privacy / Refund pages'],
   ['LEGAL_ADDRESS', 'Legal', 'recommended', 'Business address for legal pages'],
   ['GRIEVANCE_OFFICER_NAME', 'Legal', 'recommended', 'Required for Indian e-commerce rules'],

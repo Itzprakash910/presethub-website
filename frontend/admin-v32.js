@@ -177,12 +177,13 @@
       <article class="v32-text">
         <div><b>${esc(x.creator)}</b> <small>${esc(x.creatorEmail)} · ${when(x.createdAt)}</small>
         <p>₹${Number(x.amount).toFixed(2)} · ${esc(x.method.toUpperCase())} · ${esc(x.destination)}</p>
-        <small>Status: <b>${esc(x.status)}</b>${x.reference ? ` · Ref: ${esc(x.reference)}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</small>
+        <small>Status: <b>${esc(x.status)}</b> · ${esc(x.provider || 'manual')}${x.settlementSource ? ` → ${esc(x.settlementSource)}` : ''}${x.gatewayStatus ? ` (${esc(x.gatewayStatus)})` : ''}${x.reference ? ` · Ref: ${esc(x.reference)}` : ''}${x.note ? ` · ${esc(x.note)}` : ''}</small>
         <div class="po-detail" data-po-box="${esc(x.id)}"></div></div>
         <div class="actions">
           <button class="btn btn-sm btn-outline" data-po-show="${esc(x.id)}">Show details</button>
           ${x.status === 'requested' ? `<button class="btn btn-sm btn-outline" data-po-act="approve" data-id="${esc(x.id)}">Approve</button>` : ''}
-          ${['requested', 'approved'].includes(x.status) ? `<button class="btn btn-sm btn-primary" data-po-act="paid" data-id="${esc(x.id)}" data-amount="${esc(x.amount)}">Mark paid</button>
+          ${x.provider === 'razorpayx' && x.status === 'processing' ? `<button class="btn btn-sm btn-outline" data-po-act="retry" data-id="${esc(x.id)}">Check / safely retry</button>` : ''}
+          ${['requested', 'approved', 'failed'].includes(x.status) ? `<button class="btn btn-sm btn-primary" data-po-act="paid" data-id="${esc(x.id)}" data-amount="${esc(x.amount)}">Mark paid manually</button>
           <button class="btn btn-sm btn-danger" data-po-act="reject" data-id="${esc(x.id)}">Reject</button>` : ''}
         </div>
       </article>`).join('') || '<p class="admin-note">Nothing here.</p>';
@@ -196,7 +197,10 @@
       : `<div class="v32-kv"><div><b>Account</b><span>${esc(d.account)}</span></div><div><b>IFSC</b><span>${esc(d.ifsc)}</span></div><div><b>Holder</b><span>${esc(d.holder)}</span></div></div>`;
   }
   async function payoutAction(action, id, amount) {
-    if (action === 'paid') {
+    if (action === 'retry') {
+      if (!confirm('Check the existing RazorpayX payout or retry it using the same idempotency key? This cannot create a duplicate transfer.')) return;
+      await api(`/payouts/${id}/retry`, { method: 'POST', body: JSON.stringify({}) });
+    } else if (action === 'paid') {
       const ref = prompt(`Enter the bank/UPI reference (UTR) for ₹${amount} after you have sent the money:`);
       if (!ref) return;
       if (!confirm(`Confirm: ₹${amount} was sent with reference ${ref}? This cannot be undone.`)) return;

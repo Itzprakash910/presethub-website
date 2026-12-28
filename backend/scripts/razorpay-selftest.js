@@ -6,6 +6,8 @@ process.env.RAZORPAY_KEY_ID = 'key-id-for-test';
 process.env.RAZORPAY_KEY_SECRET = checkoutSecret;
 process.env.RAZORPAY_WEBHOOK_SECRET = webhookSecret;
 const rz = require('../utils/razorpay');
+const { Order } = require('../models');
+const { markOrderPaid } = require('../routes/payments');
 
 let pass = 0, fail = 0;
 const check = (name, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); };
@@ -19,5 +21,21 @@ check('webhook signature accepted', rz.verifyWebhookSignature(body, hmac(webhook
 check('webhook with changed body rejected', !rz.verifyWebhookSignature(body + ' ', hmac(webhookSecret, body)));
 check('webhook signed with checkout secret rejected', !rz.verifyWebhookSignature(body, hmac(checkoutSecret, body)));
 check('empty webhook signature rejected', !rz.verifyWebhookSignature(body, ''));
-console.log(`\n${pass} passed, ${fail} failed.`);
-process.exit(fail ? 1 : 0);
+
+(async () => {
+  const updateOrder = Order.updateOne;
+  let update;
+  Order.updateOne = async (filter, changes) => { update = changes; return { modifiedCount: 1 }; };
+  try {
+    const fulfilled = await markOrderPaid(
+      { _id: 'PH-test-order', provider: 'razorpay', status: 'created', gatewayPaymentId: 'order_test', kind: 'test' },
+      { paymentId: 'pay_test' }
+    );
+    check('captured payment keeps its Razorpay order id for future webhook reconciliation',
+      fulfilled && update.$set.paymentId === 'pay_test' && !Object.hasOwn(update.$set, 'gatewayPaymentId'));
+  } finally {
+    Order.updateOne = updateOrder;
+  }
+  console.log(`\n${pass} passed, ${fail} failed.`);
+  process.exit(fail ? 1 : 0);
+})().catch(error => { console.error(error); process.exit(1); });

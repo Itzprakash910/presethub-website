@@ -13,6 +13,8 @@ const { createNotification } = require('../utils/notifications');
 const { markOrderPaid } = require('./payments');
 const { textPostLimiter } = require('../utils/security');
 const { resolveCoupon, reserveCoupon, releaseCoupon } = require('../utils/checkoutCoupons');
+const razorpayx = require('../utils/razorpayx');
+const { handleRazorpayXPayoutWebhook } = require('../utils/creatorPayoutService');
 
 const router = express.Router();
 const PHONE_RE = /^[6-9]\d{9}$/;
@@ -247,6 +249,29 @@ router.post('/webhook', async (req, res) => {
   } catch (e) {
     console.error('Razorpay webhook failed:', e.message);
     adminAlert({ type: 'payment', severity: 'critical', title: 'Razorpay webhook failed (Razorpay will retry)', fingerprint: 'rzp-webhook-fail', details: { error: e.message } });
+    return res.status(500).json({ error: 'Temporary error, please retry' });
+  }
+});
+
+router.post('/payout-webhook', async (req, res) => {
+  const raw = req.rawBody ? req.rawBody.toString('utf8') : '';
+  if (!razorpayx.verifyWebhookSignature(raw, req.get('x-razorpay-signature'))) {
+    securityAlert(req, 'RazorpayX payout webhook with INVALID signature', { hasSignature: Boolean(req.get('x-razorpay-signature')) }, 'critical');
+    return res.status(401).json({ error: 'Invalid signature' });
+  }
+  let body = {};
+  try { body = JSON.parse(raw); } catch (_) { return res.status(400).json({ error: 'Bad JSON' }); }
+  if (!String(body.event || '').startsWith('payout.')) return res.status(200).json({ received: true, ignored: true });
+  try {
+    const payout = body?.payload?.payout?.entity || {};
+    const updated = await handleRazorpayXPayoutWebhook(payout, String(body.event));
+    return res.status(200).json({ received: true, updated });
+  } catch (error) {
+    console.error('RazorpayX payout webhook failed:', error.message);
+    adminAlert({
+      type: 'payment', severity: 'critical', title: 'RazorpayX payout webhook failed',
+      fingerprint: 'rzpx-webhook-fail', email: false, details: { error: String(error.message || error).slice(0, 200) }
+    });
     return res.status(500).json({ error: 'Temporary error, please retry' });
   }
 });

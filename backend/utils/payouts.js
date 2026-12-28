@@ -32,7 +32,7 @@ function validateName(v) {
 function maskAccount(acc) { const s = String(acc || ''); return s.length > 4 ? '•'.repeat(s.length - 4) + s.slice(-4) : '••••'; }
 function maskUpi(upi) { const [a, b] = String(upi || '').split('@'); if (!a || !b) return '••••'; return `${a.slice(0, 2)}${'•'.repeat(Math.max(2, a.length - 2))}@${b}`; }
 
-// balance = earned - (requested + approved + paid). All values in paise.
+// Balance reserves requested, approved, processing and paid amounts. Values are in paise.
 function balance({ earnedPaise, committedPaise }) {
   return Math.max(0, Number(earnedPaise || 0) - Number(committedPaise || 0));
 }
