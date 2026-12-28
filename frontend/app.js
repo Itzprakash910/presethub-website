@@ -825,7 +825,7 @@
         <div class="pro-hero"><span class="pro-crown"><i class="fas fa-lock"></i></span><h2>Secure checkout</h2><p>${needPhone ? 'Payment ke liye 10-digit mobile number chahiye (profile mein save hoga).' : 'Coupon hai to yahan daalein.'}</p></div>
         ${needPhone ? '<input id="cfPhone" class="feat-input" inputmode="numeric" maxlength="12" autocomplete="tel" placeholder="Mobile number" aria-label="Mobile number" style="width:100%;margin:8px 0">' : ''}
         ${couponKind ? `<div class="feat-row" style="margin:8px 0"><input id="cfCoupon" class="feat-input" maxlength="32" placeholder="Coupon code (optional)" aria-label="Coupon code" autocapitalize="characters" style="flex:1"><button class="btn btn-outline btn-sm" id="cfCouponApply" type="button">Apply</button></div><p id="cfCouponMsg" class="pro-note" role="status"></p>` : ''}
-        <p class="pay-terms" style="font-size:.78rem;opacity:.8;margin:10px 0 6px">One-time payment in INR (taxes included). Nothing renews automatically, so there is nothing to cancel. See our <a href="/refund-policy.html" target="_blank" rel="noopener">Refund &amp; Cancellation Policy</a>.</p>
+        <p class="pay-terms" style="font-size:.78rem;opacity:.8;margin:10px 0 6px">One-time payment in INR (taxes included). Nothing renews automatically, so there is nothing to cancel. See our <a href="/refund-policy.html">Refund &amp; Cancellation Policy</a>.</p>
         <button class="btn btn-primary pro-buy" id="cfGo" type="button">Continue to payment</button></div>`);
       let applied = '';
       const watch = setInterval(() => { if (!$('#cfGo')) { clearInterval(watch); resolve(null); } }, 400);
@@ -1229,7 +1229,7 @@
           <div class="form-group"><label>Email</label><input type="email" name="email" required autocomplete="${mode === 'login' ? 'username' : 'email'}" value="${mode === 'login' ? esc(rememberedEmail()) : ''}"></div>
           ${mode === 'login' ? `<label class="check-row remember-row"><input type="checkbox" name="remember" ${rememberedEmail() ? 'checked' : ''}> Email yaad rakhein (password kabhi save nahi hoga)</label>` : ''}
           ${passwordField('password', 'Password', mode === 'login' ? 'current-password' : 'new-password', mode === 'login' ? 'required' : 'minlength="10" required')}
-          ${mode === 'signup' ? '<small>At least 10 characters with upper/lowercase and a number.</small><label class="check-row"><input type="checkbox" name="acceptTerms" required> I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms of Use</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</label><label class="check-row"><input type="checkbox" name="ageConfirmed" required> I am 18 years or older.</label>' : ''}
+          ${mode === 'signup' ? '<small>At least 10 characters with upper/lowercase and a number.</small><label class="check-row"><input type="checkbox" name="acceptTerms" required> I agree to the <a href="/terms.html">Terms of Use</a> and <a href="/privacy.html">Privacy Policy</a>.</label><label class="check-row"><input type="checkbox" name="ageConfirmed" required> I am 18 years or older.</label>' : ''}
           ${mode === 'signup' ? '<input type="hidden" name="captchaToken" value=""><div data-captcha></div><input type=\"text\" name=\"company_website\" tabindex=\"-1\" autocomplete=\"off\" aria-hidden=\"true\" style=\"position:absolute;left:-9999px;width:1px;height:1px;opacity:0\">' : ''}
           <button class="btn btn-primary" type="submit">${mode === 'login' ? 'Log in' : 'Sign up'}</button>
         </form>

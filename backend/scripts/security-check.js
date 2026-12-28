@@ -152,16 +152,26 @@ const htmlFiles = files.filter(f => /frontend\/[^/]+\.html$/.test(rel(f)));
 const placeholders = [];
 const missingHomeLinks = [];
 const duplicatePresetFooterLinks = [];
+const compactFooterIssues = [];
 for (const f of htmlFiles) {
   const t = fs.readFileSync(f, 'utf8');
   if (/\[(Name|Your|Postal|postal|Address|Registered|Legal|Business|designated)[^\]]{0,60}\]/.test(t)) placeholders.push(rel(f));
   if (!['index.html', 'googlebd85aa1dfde78f37.html'].includes(path.basename(f)) && !/href="\/(?:["#])/.test(t)) missingHomeLinks.push(rel(f));
-  const footer = (t.match(/<footer class="site-footer">([\s\S]*?)<\/footer>/) || [])[1] || '';
+  const footer = (t.match(/<footer class="site-footer(?: compact-footer)?">([\s\S]*?)<\/footer>/) || [])[1] || '';
+  const completeFooter = t.match(/<footer class="site-footer(?: compact-footer)?">[\s\S]*?<\/footer>/);
   if ((footer.match(/href="\/presets\/"/g) || []).length > 1 || /href="\/#presets"/.test(footer)) duplicatePresetFooterLinks.push(rel(f));
+  if (path.basename(f) !== 'index.html' && completeFooter) {
+    const links = completeFooter[0].match(/<a\b/g) || [];
+    if (!completeFooter[0].includes('compact-footer') || links.length > 10 || !['/privacy.html', '/terms.html', '/.well-known/security.txt'].every(href => completeFooter[0].includes(`href="${href}"`))) compactFooterIssues.push(rel(f));
+  }
 }
 check('No unfilled [placeholders] on legal pages', placeholders.length === 0, placeholders.join(', '));
 check('Every content page has a home link', missingHomeLinks.length === 0, missingHomeLinks.join(', '));
 check('Footer has no duplicate All Presets links', duplicatePresetFooterLinks.length === 0, duplicatePresetFooterLinks.join(', '));
+check('Non-home static pages use compact legal footers', compactFooterIssues.length === 0, compactFooterIssues.join(', '));
+const sharedFooter = require('../seo/footer').SITE_FOOTER;
+check('Server-rendered pages use the compact legal footer', sharedFooter.includes('compact-footer') && ['/privacy.html', '/terms.html', '/.well-known/security.txt'].every(href => sharedFooter.includes(`href="${href}"`)));
+check('Signup legal links stay in the current tab', !/href="\/(?:terms|privacy)\.html" target="_blank"/.test(read('frontend/app.js')));
 const inlineTrackers = htmlFiles.filter(f => /googletagmanager\.com|connect\.facebook\.net|pagead2\.googlesyndication/.test(fs.readFileSync(f, 'utf8'))).map(rel);
 check('No analytics/ad script is hard-coded in HTML (they load only after consent)', inlineTrackers.length === 0, inlineTrackers.join(', '));
 const cc = read('frontend/cookie-consent.js'), tr = read('frontend/tracking.js');
