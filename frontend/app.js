@@ -1567,6 +1567,12 @@
       return r;
     } catch (e) { toast(e.message,'error'); return null; }
   }
+  function updateSearchUrl(query) {
+    const url = new URL(location.href);
+    if (query) url.searchParams.set('q', query);
+    else url.searchParams.delete('q');
+    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }
   async function suggestions(q) {
     const box = $('#searchSuggestions');
     if (!box) return;
@@ -2015,10 +2021,14 @@
     if (action === 'switch-auth') { openAuth(el.dataset.mode); return; }
     if (action === 'otp-resend') { resendOtp(el); return; }
     if (action === 'forgot-password') { openForgotPassword(); return; }
-    if (action === 'tag-search') { state.query = el.dataset.tag || ''; state.category=''; $('#searchInput').value=state.query; $('#searchSuggestions')?.setAttribute('hidden',''); globalSearch(state.query); loadPresets(); return; }
+    if (action === 'tag-search') { state.query = el.dataset.tag || ''; state.category=''; $('#searchInput').value=state.query; $('#searchSuggestions')?.setAttribute('hidden',''); updateSearchUrl(state.query); globalSearch(state.query); loadPresets(); return; }
     if (action === 'retry') { refreshPublicData(); return; }
     if (action === 'category') {
       state.query = ''; state.category = el.dataset.category;
+      $('#searchInput').value = '';
+      $('#searchSuggestions')?.setAttribute('hidden','');
+      $('#searchEntityResults')?.setAttribute('hidden','');
+      updateSearchUrl('');
       loadPresets();
       return;
     }
@@ -2071,6 +2081,7 @@
       state.query = $('#searchInput')?.value.trim() || '';
       state.category = '';
       $('#searchSuggestions')?.setAttribute('hidden', '');
+      updateSearchUrl(state.query);
       if (state.query) await globalSearch(state.query); else $('#searchEntityResults')?.setAttribute('hidden','');
       await loadPresets();
       document.querySelector('#presets')?.scrollIntoView({behavior:'smooth',block:'start'});

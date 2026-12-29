@@ -13,7 +13,9 @@
 - **Icons:** "Request payout" uses the money-transfer icon (it showed an arrow before).
 - **Versions:** `creator.css`/`creator.js` 3.26.3, `style.css` 3.26.6 (all pages), service worker cache `presethub-static-v27`.
 
-## Unreleased## Unreleased
+## Unreleased
+- **Search:** searches can now be bookmarked and shared via `?q=`; selecting a category clears stale search results and the previous query.
+- **Search API:** category and tag matches are returned as separate result groups.
 - **Razorpay only:** Cashfree, PhonePe and YOUPI code, routes, webhooks, sweepers and settings are removed. Presets, Pro plans, the ₹1 trial, tips, boosts, coupons and refunds all use `/api/payments/razorpay/*`. Old orders stay in the database as history.
 - **Referrals:** a referral counts once, only after the new account's e-mail is verified, and never for yourself (`utils/referral.js`). `REFERRAL_EVERY` and `REFERRAL_REWARD_DAYS` are configurable.
 - **Cleanup:** `scripts/payments-cleanup.js` reports old orders, can expire pending legacy orders (`--expire-legacy`), and marks earlier referrals as counted (`--backfill-referrals`). Run it once after deploy.

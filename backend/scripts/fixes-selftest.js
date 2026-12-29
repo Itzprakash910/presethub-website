@@ -5,7 +5,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 let pass = 0, fail = 0;
 function check(name, ok) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name); ok ? pass++ : fail++; }
 
-const auth = read('backend/routes/auth.js'), server = read('backend/server.js'), pay = read('backend/routes/payments.js'), presetRoutes = read('backend/routes/presets.js'), appJs = read('frontend/app.js');
+const auth = read('backend/routes/auth.js'), server = read('backend/server.js'), pay = read('backend/routes/payments.js'), presetRoutes = read('backend/routes/presets.js'), searchRoutes = read('backend/routes/search.js'), appJs = read('frontend/app.js');
 const listPages = read('backend/seo/listPages.js'), home = read('frontend/index.html');
 check('auth router limiter skips GET (/me must never return 429)', /const authLimiter = rateLimit\(\{[\s\S]*?skip: \(req\) => \['GET'/.test(auth));
 check('signup no longer loads every username (User.distinct)', !/User\.distinct\('username'/.test(auth));
@@ -25,6 +25,9 @@ check('homepage links to featured, latest, all presets, and shayari landing page
 check('free preset downloads work anonymously while paid files use the shared access policy', /router\.post\('\/:id\/download', optionalAuth/.test(presetRoutes) && /canDownloadPreset/.test(presetRoutes) && /canDownloadPreset/.test(server) && /if \(Number\(p\.price \|\| 0\) > 0 && !skipPayment\) \{\s*if \(!requireAuth\(\)\)/.test(appJs));
 check('preset SEO pages expose unique product metadata, FAQs, and canonical URLs', /canonicalPath = `\/preset\/\$\{p\._id\}\/\$\{slugify\(p\.name\)\}\/`/.test(server) && /"@type":"Product"/.test(server) && /"@type":"FAQPage"/.test(server) && /aria-labelledby="preset-faq"/.test(server));
 check('auth submissions prevent duplicates and show a waiting state', /f\.dataset\.submitting === 'true'/.test(appJs) && /Please wait…/.test(appJs) && /submitButton\.disabled = false/.test(appJs));
+check('search results are shareable through the homepage URL', /function updateSearchUrl\(query\)/.test(appJs) && /url\.searchParams\.set\('q', query\)/.test(appJs) && /updateSearchUrl\(state\.query\)/.test(appJs));
+check('selecting a category clears stale search suggestions and entity results', /state\.query = ''; state\.category = el\.dataset\.category;[\s\S]*?\$\('#searchInput'\)\.value = '';[\s\S]*?\$\('#searchEntityResults'\)\?\.setAttribute\('hidden',''\)/.test(appJs));
+check('search API returns tag matches separately from categories', /const \[presets,users,tags\]/.test(searchRoutes) && /categories:categoryCounts\.map/.test(searchRoutes) && /tags:tags\.map/.test(searchRoutes));
 check('robots.txt is served directly and the HTTP listener starts before MongoDB initialization', /app\.get\('\/robots\.txt', \(req, res\) => \{[\s\S]*?send\(ROBOTS_TXT\)/.test(server) && server.indexOf('httpServer = app.listen') < server.indexOf('await connectDB()', server.indexOf('httpServer = app.listen')));
 const llms = read('frontend/llms.txt'), catalog = JSON.parse(read('frontend/ai-catalog.json'));
 check('llms.txt has a heading, featured/latest pages, sitemap, and both ARD discovery paths', /^# PresetHub/m.test(llms) && ['/presets/featured/', '/presets/latest/', '/sitemap.xml', '/.well-known/ai-catalog.json', '/.well-known/ard.json'].every(url => llms.includes(url)));
