@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.26.5 — Razorpay checkout blocked by Content-Security-Policy
+- **Cause:** the checkout modal (`checkout.js`) opens an iframe from `api.razorpay.com` inside the PresetHub page. The Content-Security-Policy `frame-src` and `connect-src` lists did not include Razorpay, so the browser blocked the frame and showed "This content is blocked. Contact the site owner to fix the issue."
+- **Fix:** `https://*.razorpay.com` added to `frame-src` and `connect-src` in both Helmet policy blocks in `backend/server.js`. Only Razorpay hosts were added; nothing else was loosened.
+- **Verified:** the live `Content-Security-Policy` header from a booted server now includes Razorpay in `frame-src` and `connect-src`. `security:check` has a regression check (75/75 pass).
+- **Note for the owner:** two Helmet policy blocks exist in `server.js`. The browser receives the later one. The earlier block allows some ad and Telegram SDK hosts (`5gvci.com`, `3nbf4.com`, `libtl.com`) that the later block does not. This was not changed. Decide which hosts should be allowed and keep one policy block.
+
+## 3.26.4 — Checklist pass: ad sections, bot 2FA, CI, autosave
+- **Ads per section:** home-page ads have a `placement` (all, featured, presets, text). Featured Presets, सभी Presets and Shayari & Text Prompts each show only the ads for that section. Older ads have no placement and keep showing everywhere. The admin ad form has a "Show in" choice. Ranking by click-through rate is unchanged.
+- **Telegram bot, two-step rule:** Block, Unblock, Approve, Reject and support status changes no longer run from the bot when two-step verification is required (`ADMIN_REQUIRE_2FA=on`, or the admin has an authenticator app). The bot shows a button to the web admin panel. Read-only admin commands still work. Admins with 2FA should use the web panel for these actions.
+- **Admin ad form autosave:** a new ad's text fields are kept in this browser until the ad is saved. The image file is never stored.
+- **CI:** every `.js` file is syntax-checked in the security workflow before the self-tests.
+- **Uptime check:** new `uptime.yml` calls `/healthz` (database must be up) and `/api/presets` every 30 minutes. A failed run sends GitHub's failure e-mail. Set the repository variable `SITE_URL` if the address changes.
+- **Cache:** `app.js?v=3.26.10` on all pages and in the service worker; static cache `presethub-static-v28`; `admin.js?v=3.26.4`.
+- **Checks:** `security:check` has a new check for the bot two-step rule (74/74 pass).
+
 ## 3.26.3 — Creator dashboard: mobile layout, dark mode, contrast
 - **Mobile overflow fixed:** the dashboard was about 290px wider than a 360px phone, so the right side (KPI cards, presets table columns, header) was cut off. The grid now uses `minmax(0, 1fr)` and every child can shrink.
 - **Phone layout:** presets and payout history become stacked cards with labels on phones and stay tables on desktop. KPIs show two per row on phones and three on desktop (no orphan card). Header nav scrolls sideways on phones; theme toggle sits beside the logo.
