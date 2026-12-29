@@ -237,6 +237,7 @@ function adPayload(body, existing = {}) {
     originalPrice, salePrice, discountPercent,
     badge: String(body.badge ?? existing.badge ?? 'Featured').trim().slice(0, 40) || 'Featured',
     adType: ['personal','sponsor'].includes(String(body.adType ?? existing.adType)) ? String(body.adType ?? existing.adType) : 'personal',
+    placement: ['all','featured','presets','text'].includes(String(body.placement ?? existing.placement ?? 'all')) ? String(body.placement ?? existing.placement ?? 'all') : 'all',
     active: activeValue,
     startsAt: body.startsAt ? new Date(body.startsAt) : (existing.startsAt || null),
     endsAt: body.endsAt ? new Date(body.endsAt) : (existing.endsAt || null),
