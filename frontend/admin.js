@@ -64,15 +64,15 @@
   window.__reloadAdminUsers=()=>loadUsers();
   async function loadAds(){
     const r=await api('/admin/ads');
-    $('#adsList').innerHTML=(r.items||[]).map(a=>`<div class="admin-ad-item"><img src="${esc(a.imageUrl||'/assets/images/og-image.png')}" alt="" loading="lazy" data-ph-img="fallback" data-fallback="/assets/images/og-image.png"><div class="admin-ad-meta"><b>${esc(a.title)}</b><small>${esc(a.productName||'')} · ${esc(a.adType||'personal')} · ${a.active?'LIVE':'OFF'} · ${fmt(a.impressions)} impressions · ${fmt(a.clicks)} clicks</small><br><small>${esc(a.description||'')}</small></div><div class="admin-ad-actions"><button class="btn btn-sm btn-outline" data-ad-edit="${esc(a.id)}">Edit</button><button class="btn btn-sm btn-danger" data-ad-delete="${esc(a.id)}">Delete</button></div></div>`).join('')||'<p>No ads created yet.</p>';
+    $('#adsList').innerHTML=(r.items||[]).map(a=>`<div class="admin-ad-item"><img src="${esc(a.imageUrl||'/assets/images/og-image.png')}" alt="" loading="lazy" data-ph-img="fallback" data-fallback="/assets/images/og-image.png"><div class="admin-ad-meta"><b>${esc(a.title)}</b><small>${esc(a.productName||'')} · ${esc(a.adType||'personal')} · ${esc(a.placement||'all')} · ${a.active?'LIVE':'OFF'} · ${fmt(a.impressions)} impressions · ${fmt(a.clicks)} clicks</small><br><small>${esc(a.description||'')}</small></div><div class="admin-ad-actions"><button class="btn btn-sm btn-outline" data-ad-edit="${esc(a.id)}">Edit</button><button class="btn btn-sm btn-danger" data-ad-delete="${esc(a.id)}">Delete</button></div></div>`).join('')||'<p>No ads created yet.</p>';
     window.__adminAds=r.items||[];
   }
 
   function clearAdForm(){
-    const f=$('#adForm'); if(!f) return; f.reset(); f.id.value=''; f.adType.value='personal'; f.active.checked=true; f.badge.value='Featured'; f.linkUrl.value='/';
+    const f=$('#adForm'); if(!f) return; f.reset(); f.id.value=''; f.adType.value='personal'; f.active.checked=true; f.badge.value='Featured'; f.linkUrl.value='/'; f.placement.value='all'; restoreAdDraft();
   }
   function fillAdForm(a){
-    const f=$('#adForm'); if(!f) return; f.id.value=a.id; f.title.value=a.title||''; f.adType.value=a.adType||'personal'; f.description.value=a.description||''; f.imageUrl.value=a.imageUrl||''; f.productName.value=a.productName||''; f.originalPrice.value=a.originalPrice||0; f.salePrice.value=a.salePrice||0; f.discountPercent.value=a.discountPercent||0; f.badge.value=a.badge||'Featured'; f.linkUrl.value=a.linkUrl||'/'; f.active.checked=!!a.active; f.scrollIntoView({behavior:'smooth',block:'center'});
+    const f=$('#adForm'); if(!f) return; f.id.value=a.id; f.title.value=a.title||''; f.adType.value=a.adType||'personal'; f.placement.value=a.placement||'all'; f.description.value=a.description||''; f.imageUrl.value=a.imageUrl||''; f.productName.value=a.productName||''; f.originalPrice.value=a.originalPrice||0; f.salePrice.value=a.salePrice||0; f.discountPercent.value=a.discountPercent||0; f.badge.value=a.badge||'Featured'; f.linkUrl.value=a.linkUrl||'/'; f.active.checked=!!a.active; f.scrollIntoView({behavior:'smooth',block:'center'});
   }
 
   async function loadSupport(){
@@ -97,7 +97,7 @@
 
   $('#broadcastForm')?.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const data=Object.fromEntries(new FormData(f).entries());try{await api('/admin/notifications/all',{method:'POST',body:JSON.stringify(data)});f.reset();f.link.value='/';msg('Notification सभी active users को भेज दी गई');}catch(x){msg(x.message,'error');}});
 
-  $('#adForm')?.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const data=new FormData(f);data.set('active',f.active.checked?'true':'false');['originalPrice','salePrice','discountPercent'].forEach(k=>data.set(k,String(Number(data.get(k)||0))));const id=data.get('id');data.delete('id');try{await api(id?`/admin/ads/${encodeURIComponent(id)}`:'/admin/ads',{method:id?'PUT':'POST',body:data});clearAdForm();await loadAds();msg(id?'Ad updated':'Ad created and ready for home screen');}catch(x){msg(x.message,'error');}});
+  $('#adForm')?.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const data=new FormData(f);data.set('active',f.active.checked?'true':'false');['originalPrice','salePrice','discountPercent'].forEach(k=>data.set(k,String(Number(data.get(k)||0))));const id=data.get('id');data.delete('id');try{await api(id?`/admin/ads/${encodeURIComponent(id)}`:'/admin/ads',{method:id?'PUT':'POST',body:data});if(!id){try{localStorage.removeItem(AD_DRAFT_KEY)}catch(_){}}clearAdForm();await loadAds();msg(id?'Ad updated':'Ad created and ready for home screen');}catch(x){msg(x.message,'error');}});
 
   document.addEventListener('click',async e=>{
     const p=e.target.closest('[data-preset]');
@@ -145,5 +145,21 @@
     ['click','keydown','pointerdown','touchstart','scroll'].forEach(ev => addEventListener(ev, reset, { passive: true }));
     reset();
   })();
+  // Autosave: a NEW ad's text fields are kept in this browser until it is saved. The image file is never stored.
+  const AD_DRAFT_KEY = 'ph-admin-ad-draft';
+  const AD_DRAFT_FIELDS = ['title', 'description', 'productName', 'linkUrl', 'badge', 'adType', 'placement'];
+  function saveAdDraft() {
+    const f = $('#adForm'); if (!f || f.id.value) return;
+    const d = {}; AD_DRAFT_FIELDS.forEach(k => { if (f[k]) d[k] = f[k].value; });
+    try { localStorage.setItem(AD_DRAFT_KEY, JSON.stringify(d)); } catch (_) {}
+  }
+  function restoreAdDraft() {
+    const f = $('#adForm'); if (!f) return;
+    try {
+      const d = JSON.parse(localStorage.getItem(AD_DRAFT_KEY) || 'null'); if (!d) return;
+      AD_DRAFT_FIELDS.forEach(k => { if (f[k] && d[k] !== undefined && !f[k].value) f[k].value = d[k]; });
+    } catch (_) {}
+  }
+  $('#adForm')?.addEventListener('input', saveAdDraft);
   load();
 })();

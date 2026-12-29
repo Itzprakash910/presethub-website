@@ -430,7 +430,7 @@
 
   function renderPresetGrid(data) {
     const grid = $('#presetGrid');
-    const ads = state.ads || [];
+    const ads = adsFor('presets');
     const cards = [];
     state.presets.forEach((p, i) => {
       cards.push(presetCard(p));
@@ -477,6 +477,11 @@
     }
   }
 
+  // Ads carry a placement (all, featured, presets or text). Older ads have none and show everywhere, as before.
+  function adsFor(section) {
+    return (state.ads || []).filter(a => !a.placement || a.placement === 'all' || a.placement === section);
+  }
+
   // Featured ad card: built from the same classes as featuredCard, so it gets the same width, height, radius, margin and padding.
   function adFeaturedCardHtml(a) {
     const link = /^https?:\/\//i.test(a.linkUrl || '') ? a.linkUrl : '';
@@ -500,7 +505,7 @@
   function featuredWithAds(list) {
     if (!list || !list.length) return '';
     const out = list.map(featuredCard);
-    const ads = state.ads || [];
+    const ads = adsFor('featured');
     if (ads.length) out.splice(Math.min(3, out.length), 0, adFeaturedCardHtml(ads[0]));
     return out.join('');
   }
@@ -2255,7 +2260,7 @@
 
   window.PresetHubApp = { openAuth: m => openAuth(m || 'login'), toast: (...a) => toast(...a), user: () => state.user, showPro: () => showProModal(), checkout: (endpoint, body) => openCheckout(endpoint, body) };
   // Read by texts.js to place one sponsored card in the Shayari section.
-  window.PresetHubAds = { textCard: () => { const list = state.ads || []; return list.length ? adTextCardHtml(list[list.length > 1 ? 1 : 0]) : ''; } };
+  window.PresetHubAds = { textCard: () => { const list = adsFor('text'); return list.length ? adTextCardHtml(list[list.length > 1 ? 1 : 0]) : ''; } };
   window.addEventListener('DOMContentLoaded', bootstrap);
   window.addEventListener('pageshow', () => { resumeQueuedUploads().catch(()=>{}); });
   window.addEventListener('focus', () => { resumeQueuedUploads().catch(()=>{}); if (navigator.onLine) refreshPublicData(); });

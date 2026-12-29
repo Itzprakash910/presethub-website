@@ -13,16 +13,16 @@ importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
 // ============================================================
 // PresetHub Service Worker (original — unchanged below)
 // ============================================================
-const STATIC_CACHE = 'presethub-static-v27';
+const STATIC_CACHE = 'presethub-static-v28';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [
-  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.7', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.9', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.4', '/shayari/',
+  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.7', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.10', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.4', '/shayari/',
   '/privacy.html', '/terms.html', '/about.html', '/blog.html', '/community-guidelines.html',
   '/copyright-policy.html', '/refund-policy.html', '/creator-program.html', '/faq.html', '/contact.html',
   '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/tools.html',
   '/presets/', '/presets/featured/', '/presets/latest/', '/security.txt',
-  '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.2', '/sw-register.js?v=3.26.9'
+  '/cookie-consent.js?v=3.26.5', '/download-app.js?v=3.26.10', '/sw-register.js?v=3.26.9'
 ];
 
 self.addEventListener('install', e => e.waitUntil(
