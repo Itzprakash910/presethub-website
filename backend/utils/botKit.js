@@ -130,6 +130,7 @@ const MSG = {
   ACCOUNT_BLOCKED: '🚫 आपका account अभी blocked है। Review के लिए /blockhelp भेजें।',
   FORBIDDEN: '🔒 आपको इस काम की अनुमति नहीं है।',
   ADMIN_ONLY: '⛔ यह section सिर्फ admin के लिए है।',
+  ADMIN_WEB_ONLY: '🔐 Block, approve, reject और support status बदलना सिर्फ website के Admin Panel से होता है, क्योंकि इस admin account पर two-step verification चालू है।',
   ROLE_FORBIDDEN: '⛔ आपके admin role को यह action करने की अनुमति नहीं है।',
   NOT_FOUND: '😕 जो आप खोज रहे हैं वह नहीं मिला (हट गया हो सकता है)।',
   VALIDATION: '⚠️ दी गई जानकारी सही नहीं है।',
