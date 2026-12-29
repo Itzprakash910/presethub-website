@@ -248,6 +248,8 @@ const HomeAdSchema = new Schema({
   discountPercent: { type: Number, default: 0, min: 0, max: 100 },
   badge: { type: String, default: 'Featured', trim: true, maxlength: 40 },
   adType: { type: String, enum: ['personal', 'sponsor'], default: 'personal', index: true },
+  // Which home-page section the ad may appear in: all (default, also for older ads), featured, presets or text.
+  placement: { type: String, enum: ['all', 'featured', 'presets', 'text'], default: 'all' },
   active: { type: Boolean, default: true, index: true },
   startsAt: { type: Date, default: null },
   endsAt: { type: Date, default: null },
