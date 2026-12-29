@@ -167,7 +167,7 @@ async function api(ctx, method, url, { data, params, auth = true, timeout = 2000
 }
 
 const TG_PROFILE = f => ({ firstName: f.first_name || '', lastName: f.last_name || '', username: f.username || '', languageCode: f.language_code || '' });
-const USER_FIELDS = 'name username email role status verified telegramId telegram sessionVersion subscription createdAt';
+const USER_FIELDS = 'name username email role status verified telegramId telegram sessionVersion subscription createdAt mfaEnabled';
 
 // Loads the linked PresetHub account for this Telegram ID, or null.
 // Data minimisation: people who have only chatted with the bot get NO stored profile; messages are processed to reply only.
@@ -301,6 +301,24 @@ async function requireAdmin(ctx) {
     await toast(ctx, '⛔ Admin only', true);
     await reply(ctx, K.MSG.ADMIN_ONLY);
     adminAlert({ type: 'security', severity: 'warning', title: 'Telegram bot: admin command attempted by a non-admin', fingerprint: `bot-admin-denied:${ctx.from.id}`, throttleMs: 60 * 60 * 1000, email: false, details: { telegramUser: ctx.from.id, username: ctx.from.username || '', role: ctx.dbUser.role, command: cut(ctx.message && ctx.message.text || (ctx.callbackQuery && ctx.callbackQuery.data) || '', 60) } });
+    return false;
+  }
+  return true;
+}
+
+// Admin WRITE actions (block/unblock, approve/reject, support status) must not run from Telegram when two-step
+// verification is required: either ADMIN_REQUIRE_2FA=on for the site, or this admin has an authenticator app.
+// Those actions then open the web admin panel. Read-only admin commands keep working in the bot.
+const ADMIN_PANEL_PATH = String(process.env.ADMIN_PATH || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+const adminPanelUrl = () => `${SITE_URL}/${ADMIN_PANEL_PATH.length >= 20 ? ADMIN_PANEL_PATH : 'admin'}`;
+function twoStepRequired(dbUser) {
+  return String(process.env.ADMIN_REQUIRE_2FA || '').toLowerCase() === 'on' || !!(dbUser && dbUser.mfaEnabled);
+}
+async function requireAdminWrite(ctx) {
+  if (!(await requireAdmin(ctx))) return false;
+  if (twoStepRequired(ctx.dbUser)) {
+    await toast(ctx, '🔐 Web panel से करें', true);
+    await reply(ctx, K.MSG.ADMIN_WEB_ONLY, kb([[urlBtn('🌐 Admin panel खोलें', adminPanelUrl())], [cb('🛠️ Admin', 'm:admin')]]));
     return false;
   }
   return true;
@@ -969,7 +987,7 @@ async function adminUserDetails(ctx, id) {
   ].filter(Boolean).join('\n'), kb(rows));
 }
 async function adminSetUserStatus(ctx, id, status) {
-  if (!(await requireAdmin(ctx))) return;
+  if (!(await requireAdminWrite(ctx))) return;
   if (!K.isObjectId(id)) throw new K.BotError('USAGE', 'User ID सही नहीं है।');
   await api(ctx, 'put', `/admin/users/${id}/status`, { data: { status } });
   await toast(ctx, status === 'blocked' ? '🚫 User blocked' : '✅ User unblocked');
@@ -999,7 +1017,7 @@ async function adminPresetDetails(ctx, id) {
     kb([[p.status !== 'approved' ? cb('✅ Approve', `pa:${id}`) : null, p.status !== 'rejected' ? cb('❌ Reject', `pr:${id}`) : null], [urlBtn('🌐 Open', presetUrl(id, p.name))], [cb('🔙 Presets', 'm:adminpresets'), cb('🛠️ Admin', 'm:admin')]]));
 }
 async function adminSetPresetStatus(ctx, id, status) {
-  if (!(await requireAdmin(ctx))) return;
+  if (!(await requireAdminWrite(ctx))) return;
   if (!K.isObjectId(id)) throw new K.BotError('USAGE', 'Preset ID सही नहीं है।');
   await api(ctx, 'put', `/admin/presets/${id}/status`, { data: { status } });
   const cached = (picks.get(ctx.chat.id) || {}).adminPresets?.[id];
@@ -1020,7 +1038,7 @@ async function adminSupport(ctx) {
   }
 }
 async function adminSupportSet(ctx, status, id) {
-  if (!(await requireAdmin(ctx))) return;
+  if (!(await requireAdminWrite(ctx))) return;
   if (!K.isObjectId(id) || !['resolved', 'in_progress', 'rejected'].includes(status)) throw new K.BotError('USAGE', 'Request सही नहीं है।');
   const r = await api(ctx, 'put', `/admin/support-requests/${id}`, { data: { status, adminNote: 'Handled from Telegram' } });
   await toast(ctx, `Status: ${status}`);
@@ -1272,13 +1290,13 @@ async function handleCallback(ctx) {
     // admin (every branch re-checks admin rights)
     case 'as': { if (!(await requireAdmin(ctx))) return; await toast(ctx); convo.set(chatId, { type: 'adminsearch', step: 'q', data: {} }); return reply(ctx, '🔍 User का नाम, username या email लिखें:', kb([[cb('✖ Cancel', 'cv:cancel')]])); }
     case 'au': await toast(ctx); return adminUserDetails(ctx, rest);
-    case 'ab': { if (!(await requireAdmin(ctx))) return; await toast(ctx); return show(ctx, '🚫 <b>इस user को block करें?</b>\nUser login और API इस्तेमाल नहीं कर पाएगा।', kb([[cb('✅ हाँ, block करें', `abc:${rest}`), cb('✖ रहने दें', `au:${rest}`)]])); }
+    case 'ab': { if (!(await requireAdminWrite(ctx))) return; await toast(ctx); return show(ctx, '🚫 <b>इस user को block करें?</b>\nUser login और API इस्तेमाल नहीं कर पाएगा।', kb([[cb('✅ हाँ, block करें', `abc:${rest}`), cb('✖ रहने दें', `au:${rest}`)]])); }
     case 'abc': return adminSetUserStatus(ctx, rest, 'blocked');
     case 'aa': return adminSetUserStatus(ctx, rest, 'active');
     case 'ap': await toast(ctx); return adminPresetDetails(ctx, rest);
     case 'af': await toast(ctx); return adminPresets(ctx, rest);
     case 'pa': return adminSetPresetStatus(ctx, rest, 'approved');
-    case 'pr': { if (!(await requireAdmin(ctx))) return; await toast(ctx); return show(ctx, '❌ <b>यह preset reject करें?</b>\nयह public listing से हट जाएगा।', kb([[cb('✅ हाँ, reject करें', `prc:${rest}`), cb('✖ रहने दें', `ap:${rest}`)]])); }
+    case 'pr': { if (!(await requireAdminWrite(ctx))) return; await toast(ctx); return show(ctx, '❌ <b>यह preset reject करें?</b>\nयह public listing से हट जाएगा।', kb([[cb('✅ हाँ, reject करें', `prc:${rest}`), cb('✖ रहने दें', `ap:${rest}`)]])); }
     case 'prc': return adminSetPresetStatus(ctx, rest, 'rejected');
     case 'sr': { const [status, id] = rest.split(':'); return adminSupportSet(ctx, status, id); }
     default: return stale();

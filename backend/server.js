@@ -278,6 +278,7 @@ app.use(helmet({
       fontSrc: ["'self'", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       connectSrc: [
+        "https://*.razorpay.com",
         "https://www.google-analytics.com",
         "https://*.google-analytics.com",
         "https://analytics.google.com",
@@ -299,6 +300,7 @@ app.use(helmet({
       ].filter(Boolean),
       frameSrc: [
         "'self'",
+        "https://*.razorpay.com",
         "https://googleads.g.doubleclick.net",
         "https://*.google.com",
         "https://5gvci.com",
@@ -513,6 +515,7 @@ app.use(helmet({
       fontSrc: ["'self'", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       connectSrc: [
+        "https://*.razorpay.com",
         "https://www.google-analytics.com",
         "https://*.google-analytics.com",
         "https://analytics.google.com",
@@ -528,6 +531,7 @@ app.use(helmet({
       ].filter(Boolean),
       frameSrc: [
         "'self'",
+        "https://*.razorpay.com",
         "https://googleads.g.doubleclick.net",
         "https://*.google.com",
         ...TURNSTILE_HOSTS
