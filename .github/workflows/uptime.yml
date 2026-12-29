@@ -1,0 +1,22 @@
+name: uptime
+# Free uptime check: calls the public health endpoint every 30 minutes.
+# A failed run sends GitHub's failure e-mail to the repository owner.
+# Set the repository variable SITE_URL if the site address ever changes.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Site, API and database health
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://presethub.site' }}
+        run: |
+          set -e
+          body=$(curl -fsS --max-time 25 "$SITE_URL/healthz")
+          echo "$body"
+          echo "$body" | grep -q '"ok":true'
+          echo "$body" | grep -q '"database":"up"'
+          curl -fsS --max-time 25 -o /dev/null "$SITE_URL/api/presets?page=1&limit=1"
