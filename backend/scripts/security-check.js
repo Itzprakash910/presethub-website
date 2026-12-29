@@ -251,6 +251,8 @@ check('.env.example documents the new keys (GMAIL_*, ADMIN_PATH, IP_BLOCK)', ['G
   check('Avatars are served as small WebP thumbnails (no 3 MB originals)', (read('frontend/app.js').match(/thumbUrl\((?:src|u\.avatar), 320\)/g) || []).length >= 2 && /w=320/.test(read('frontend/creator.js')));
   check('/index.html redirects to / (one canonical home URL)', /req\.path === '\/index\.html'/.test(srv2));
   check('Admin Users table shows all columns and has a Manage window (role, Pro, block, delete)', /users-wide/.test(read('frontend/admin.js')) && /umRole/.test(read('frontend/admin-users.js')) && /umPro|data-um-pro/.test(read('frontend/admin-users.js')));
+  check('Telegram bot admin writes (block, approve, reject, support status) go through requireAdminWrite (web-only when 2FA is required)', (read('backend/bot.js').match(/requireAdminWrite\(ctx\)/g) || []).length >= 6 && /ADMIN_REQUIRE_2FA/.test(read('backend/bot.js')) && /mfaEnabled/.test(read('backend/bot.js')));
+  check('CSP allows the Razorpay checkout frame and API calls (frame-src and connect-src, both policy blocks)', (read('backend/server.js').match(/"https:\/\/\*\.razorpay\.com"/g) || []).length >= 4 && /frameSrc:\s*\[/.test(read('backend/server.js')));
 }
 
 // Report
