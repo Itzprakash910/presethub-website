@@ -104,7 +104,7 @@ A mistyped command (for example `/serch`) gets "did you mean" buttons. Commands 
 | Upload wizard (7 steps) | Category buttons, price buttons (Free / ₹29 / ₹49 / ₹99 or type), Skip for optional steps, Publish / Cancel at the end. |
 | Shayari | Category grid, ❤️ Like, 📋 Copy (tap the text to copy), ➡️ More, ✍️ Post (guided). |
 | Account help | Password, login/access, blocked, delete account (asks to confirm), other (type a message). |
-| Admin | Users (search, details, **Block asks for confirmation**, Unblock), Presets (filter, Approve, **Reject asks for confirmation**), Support (Resolve / In progress / Reject, the user is notified), Alerts, System, Bot stats, Bot errors. |
+| Admin | Users (search, details, **Block asks for confirmation**, Unblock), Presets (filter, Approve, **Reject asks for confirmation**), Support (Resolve / In progress / Reject, the user is notified), Alerts, System, Bot stats, Bot errors. | When two-step verification is required (`ADMIN_REQUIRE_2FA=on`, or the admin has an authenticator app), Block, Unblock, Approve, Reject and support status changes open the web admin panel instead; read-only admin commands still work in the bot.
 
 ## Errors: what the user sees and what the admin gets
 Every handler runs inside a guard. Errors are classified; the user always gets a clear message with a way forward (never a stack trace, URL or internal text).
