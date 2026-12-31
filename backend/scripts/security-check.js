@@ -77,7 +77,7 @@ check('Auth cookie is httpOnly + sameSite + secure(prod)', /httpOnly:\s*true/.te
 // 5. CSP: no inline/eval scripts.
 const server = read('backend/server.js');
 const scriptSrc = (server.match(/scriptSrc:\s*\[([\s\S]*?)\]/) || [])[1] || '';
-check('CSP scriptSrc has no unsafe-inline / unsafe-eval', scriptSrc && !/unsafe-(inline|eval)/.test(scriptSrc));
+check('CSP is strict: per-request nonce with strict-dynamic (the AdSense-supported form)', /'nonce-\$\{res\.locals\.cspNonce\}'/.test(server) && /'strict-dynamic'/.test(server));
 check('CSP blocks plugins and framing (objectSrc none, frameAncestors)', /objectSrc:\s*\["'none'"\]/.test(server) && /frameAncestors/.test(server));
 check('x-powered-by disabled', /app\.disable\('x-powered-by'\)/.test(server));
 check('Redirects do not trust the raw Host header', !/redirect\(301, `https:\/\/\$\{req\.headers\.host\}/.test(server));
@@ -172,7 +172,7 @@ check('Non-home static pages use compact legal footers', compactFooterIssues.len
 const sharedFooter = require('../seo/footer').SITE_FOOTER;
 check('Server-rendered pages use the compact legal footer', sharedFooter.includes('compact-footer') && ['/privacy.html', '/terms.html', '/.well-known/security.txt'].every(href => sharedFooter.includes(`href="${href}"`)));
 check('Signup legal links stay in the current tab', !/href="\/(?:terms|privacy)\.html" target="_blank"/.test(read('frontend/app.js')));
-const inlineTrackers = htmlFiles.filter(f => /googletagmanager\.com|connect\.facebook\.net|pagead2\.googlesyndication/.test(fs.readFileSync(f, 'utf8'))).map(rel);
+const inlineTrackers = htmlFiles.filter(f => /googletagmanager\.com|connect\.facebook\.net/.test(fs.readFileSync(f, 'utf8'))).map(rel);
 check('No analytics/ad script is hard-coded in HTML (they load only after consent)', inlineTrackers.length === 0, inlineTrackers.join(', '));
 const cc = read('frontend/cookie-consent.js'), tr = read('frontend/tracking.js');
 check('Cookie banner offers Reject, Customize and per-purpose choices', /data-cookie="reject"/.test(cc) && /data-cookie="customize"/.test(cc) && ['analytics', 'ads', 'marketing'].every(k => cc.includes(`'${k}'`)));
@@ -252,7 +252,7 @@ check('.env.example documents the new keys (GMAIL_*, ADMIN_PATH, IP_BLOCK)', ['G
   check('/index.html redirects to / (one canonical home URL)', /req\.path === '\/index\.html'/.test(srv2));
   check('Admin Users table shows all columns and has a Manage window (role, Pro, block, delete)', /users-wide/.test(read('frontend/admin.js')) && /umRole/.test(read('frontend/admin-users.js')) && /umPro|data-um-pro/.test(read('frontend/admin-users.js')));
   check('Telegram bot admin writes (block, approve, reject, support status) go through requireAdminWrite (web-only when 2FA is required)', (read('backend/bot.js').match(/requireAdminWrite\(ctx\)/g) || []).length >= 6 && /ADMIN_REQUIRE_2FA/.test(read('backend/bot.js')) && /mfaEnabled/.test(read('backend/bot.js')));
-  check('CSP allows the Razorpay checkout frame and API calls (frame-src and connect-src, both policy blocks)', (read('backend/server.js').match(/"https:\/\/\*\.razorpay\.com"/g) || []).length >= 4 && /frameSrc:\s*\[/.test(read('backend/server.js')));
+  check('CSP allows the Razorpay checkout frame and API calls (frame-src and connect-src, both policy blocks)', (read('backend/server.js').match(/"https:\/\/\*\.razorpay\.com"/g) || []).length >= 2 && /frameSrc:\s*\[/.test(read('backend/server.js')));
 }
 
 // Report

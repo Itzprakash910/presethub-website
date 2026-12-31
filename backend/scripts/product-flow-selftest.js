@@ -120,7 +120,7 @@ async function run() {
   assert.ok(texts.includes('notifyMentions') && comments.includes('notifyMentions'));
   assert.ok(mentions.includes("String(user._id) !== String(authorId)"));
   assert.ok(notifications.includes('link: safeLink, read: false'));
-  assert.ok(server.includes("app.get('/preset/:id/:slug?/") && server.includes("app.get('/profile/:id/:slug?/"));
+  assert.ok(server.includes("app.get('/preset/:id/:slug?/") && server.includes("app.get(['/@:username', '/profile/:id/:slug?/']"));
 
   console.log('Product flow self-test passed');
 }
