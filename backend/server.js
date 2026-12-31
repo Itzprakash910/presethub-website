@@ -240,93 +240,6 @@ const TURNSTILE_HOSTS = require('./utils/captcha').enabled() ? ['https://challen
 
 app.use(require('./utils/siteControls').blockedIpGuard);
 
-// ============ SECURITY (Helmet) — updated CSP ============
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: [
-        "https://www.googletagmanager.com",
-        "https://connect.facebook.net",
-        "'self'",
-        "https://pagead2.googlesyndication.com",
-        "https://googleads.g.doubleclick.net",
-        "https://checkout.razorpay.com", "https://api.razorpay.com",
-        "https://cdn.ampproject.org",
-        // Monetag Vignette Banner SW + Telegram Mini App SDK
-        "https://5gvci.com",
-        "https://3nbf4.com",
-        "https://libtl.com",
-        "https://*.libtl.com",
-        ...TURNSTILE_HOSTS
-      ],
-      scriptSrcElem: [
-        "'self'",
-        "https://www.googletagmanager.com",
-        "https://connect.facebook.net",
-        "https://pagead2.googlesyndication.com",
-        "https://googleads.g.doubleclick.net",
-        "https://checkout.razorpay.com", "https://api.razorpay.com",
-        "https://cdn.ampproject.org",
-        "https://5gvci.com",
-        "https://3nbf4.com",
-        "https://libtl.com",
-        "https://*.libtl.com",
-        ...TURNSTILE_HOSTS
-      ],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      fontSrc: ["'self'", "data:"],
-      imgSrc: ["'self'", "data:", "blob:", "https:"],
-      connectSrc: [
-        "https://*.razorpay.com",
-        "https://www.google-analytics.com",
-        "https://*.google-analytics.com",
-        "https://analytics.google.com",
-        "https://*.analytics.google.com",
-        "https://www.googletagmanager.com",
-        "https://www.facebook.com",
-        "https://connect.facebook.net",
-        "'self'",
-        "https://pagead2.googlesyndication.com",
-        "https://*.google.com",
-        "https://*.googlesyndication.com",
-        "https://*.doubleclick.net",
-        "https://5gvci.com",
-        "https://*.5gvci.com",
-        "https://3nbf4.com",
-        "https://*.3nbf4.com",
-        "https://libtl.com",
-        "https://*.libtl.com",
-      ].filter(Boolean),
-      frameSrc: [
-        "'self'",
-        "https://*.razorpay.com",
-        "https://googleads.g.doubleclick.net",
-        "https://*.google.com",
-        "https://5gvci.com",
-        "https://*.5gvci.com",
-        "https://3nbf4.com",
-        "https://*.3nbf4.com",
-        "https://libtl.com",
-        "https://*.libtl.com",
-        ...TURNSTILE_HOSTS
-      ],
-      objectSrc: ["'none'"],
-      baseUri: ["'self'"],
-      formAction: ["'self'"],
-      frameAncestors: ["'self'"],
-      workerSrc: ["'self'", 'blob:'],
-      reportUri: ['/api/csp-report'],
-      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
-    }
-  },
-  crossOriginEmbedderPolicy: false,
-  strictTransportSecurity: process.env.NODE_ENV === 'production'
-    ? { maxAge: 31536000, includeSubDomains: process.env.HSTS_INCLUDE_SUBDOMAINS !== 'off', preload: process.env.HSTS_PRELOAD !== 'off' }
-    : false,
-  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
-}));
 
 app.use(cors({
   origin(origin, cb) {
@@ -481,32 +394,34 @@ const TURNSTILE_HOSTS = require('./utils/captcha').enabled() ? ['https://challen
 // Blocked IPs (managed by the Super Admin) are refused before anything else runs.
 app.use(require('./utils/siteControls').blockedIpGuard);
 
+// Strict (nonce based) CSP, the only CSP style AdSense supports. Every HTML response gets the nonce on its script tags.
+app.use((req, res, next) => {
+  const nonce = require('crypto').randomBytes(16).toString('base64');
+  res.locals.cspNonce = nonce;
+  const send = res.send.bind(res);
+  res.send = body => {
+    const type = String(res.get('Content-Type') || 'text/html');
+    if (typeof body === 'string' && type.includes('html') && body.trimStart().startsWith('<')) {
+      body = body.replace(/<script(?=[\s>])/gi, `<script nonce="${nonce}"`);
+    }
+    return send(body);
+  };
+  const sendFile = res.sendFile.bind(res);
+  res.sendFile = (file, ...args) => {
+    if (!String(file).endsWith('.html')) return sendFile(file, ...args);
+    return res.type('html').send(fs.readFileSync(file, 'utf8'));
+  };
+  next();
+});
+
 // ============ SECURITY (Helmet) ============
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
       scriptSrc: [
-        "https://www.googletagmanager.com",
-        "https://connect.facebook.net",
-        "'self'",
-        "https://pagead2.googlesyndication.com",
-        "https://googleads.g.doubleclick.net",
-        "https://checkout.razorpay.com", "https://api.razorpay.com",
-        "https://cdn.ampproject.org",
-        ...TURNSTILE_HOSTS
-      ],
-      // Explicit script-src-elem avoids browsers falling back ambiguously to script-src
-      // for AdSense AMP runtime scripts. Keep the allowlist host-specific.
-      scriptSrcElem: [
-        "'self'",
-        "https://www.googletagmanager.com",
-        "https://connect.facebook.net",
-        "https://pagead2.googlesyndication.com",
-        "https://googleads.g.doubleclick.net",
-        "https://checkout.razorpay.com", "https://api.razorpay.com",
-        "https://cdn.ampproject.org",
-        ...TURNSTILE_HOSTS
+        (req, res) => `'nonce-${res.locals.cspNonce}'`,
+        "'unsafe-inline'", "'unsafe-eval'", "'strict-dynamic'", "https:", "http:"
       ],
       styleSrc: [
         "'self'",
@@ -515,6 +430,7 @@ app.use(helmet({
       fontSrc: ["'self'", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       connectSrc: [
+        "https:",
         "https://*.razorpay.com",
         "https://www.google-analytics.com",
         "https://*.google-analytics.com",
@@ -530,6 +446,7 @@ app.use(helmet({
         "https://*.doubleclick.net",
       ].filter(Boolean),
       frameSrc: [
+        "https:",
         "'self'",
         "https://*.razorpay.com",
         "https://googleads.g.doubleclick.net",
@@ -818,10 +735,16 @@ const GSC_TOKEN = String(process.env.GSC_VERIFICATION_TOKEN || '').trim().replac
 const GA_ID = /^G-[A-Z0-9]{6,12}$/.test(String(process.env.GA_MEASUREMENT_ID || '').trim()) ? String(process.env.GA_MEASUREMENT_ID).trim() : '';
 const PIXEL_ID = /^\d{8,20}$/.test(String(process.env.META_PIXEL_ID || '').trim()) ? String(process.env.META_PIXEL_ID).trim() : '';
 const TRACKING_TAG = (GA_ID || PIXEL_ID) ? `<script src="/tracking.js" data-ga="${GA_ID}" data-pixel="${PIXEL_ID}" defer></script>` : '';
+const adSlot = (name, fallback) => {
+  const v = String(process.env[name] || '').trim();
+  return /^\d{6,12}$/.test(v) ? v : fallback;
+};
 const ADSENSE_CONFIG = {
   client: /^ca-pub-\d{16}$/.test(String(process.env.ADSENSE_CLIENT || '').trim()) ? String(process.env.ADSENSE_CLIENT).trim() : '',
-  homeSlot: /^\d{6,12}$/.test(String(process.env.ADSENSE_HOME_SLOT || '').trim()) ? String(process.env.ADSENSE_HOME_SLOT).trim() : '',
-  presetDetailSlot: /^\d{6,12}$/.test(String(process.env.ADSENSE_PRESET_DETAIL_SLOT || '').trim()) ? String(process.env.ADSENSE_PRESET_DETAIL_SLOT).trim() : '',
+  homeSlot: adSlot('ADSENSE_HOME_SLOT', '5050102843'),
+  contentSlot: adSlot('ADSENSE_CONTENT_SLOT', '6615443958'),
+  multiplexSlot: adSlot('ADSENSE_MULTIPLEX_SLOT', '4105750558'),
+  presetDetailSlot: adSlot('ADSENSE_PRESET_DETAIL_SLOT', '2217571977'),
 };
 SEO_TRACKING_TAG = TRACKING_TAG; // reused by commonSeoHead() for server-rendered pages (consent still decides what loads)
 const PRIVATE_PAGES = new Set(['admin.html', 'creator.html']);
@@ -868,7 +791,7 @@ app.get('/ads.txt', (req, res, next) => {
   if (!ADSENSE_CONFIG.client) return next();
   res.type('text/plain; charset=utf-8')
     .set('Cache-Control', 'public, max-age=300')
-    .send(`google.com, ${ADSENSE_CONFIG.client.slice(4)}, DIRECT, f08c47fec0942fa0\n`);
+    .send(`google.com, ${ADSENSE_CONFIG.client.slice(3)}, DIRECT, f08c47fec0942fa0\n`);
 });
 app.get('/ads-config.js', (req, res) => {
   res.type('application/javascript; charset=utf-8')
