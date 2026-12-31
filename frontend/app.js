@@ -14,7 +14,7 @@
     totalPages: 1,
     query: '',
     price: '',
-    sort: 'newest',
+    sort: 'top',
     searchTimer: null,
     installPrompt: null,
     currentPreset: null,
@@ -572,7 +572,7 @@
       renderPresetGrid(data);
     } catch (e) {
       const catalog = cacheGet('offline-catalog');
-      if (catalog?.presets?.length && !state.query && !state.category && state.sort === 'newest') {
+      if (catalog?.presets?.length && !state.query && !state.category && ['top', 'newest'].includes(state.sort)) {
         const start = (state.page - 1) * 24;
         const slice = catalog.presets.slice(start, start + 24);
         const offlineData = { presets: slice, total: catalog.total, page: state.page, totalPages: Math.ceil(catalog.total / 24), limit: 24 };
@@ -1173,6 +1173,11 @@
   async function showProfile(id, routeRequest = null) {
     try {
       const u = await api(`/users/${encodeURIComponent(id)}`);
+      // Before showing owner buttons, confirm the login is still valid (the session may have expired in an open tab).
+      if (state.user && state.user.id === u.id) {
+        const me = await api('/auth/me').catch(() => null);
+        if (me && !me.user) { state.user = null; updateAuthUI(); }
+      }
       const presets = await api(`/users/${encodeURIComponent(id)}/presets`);
       let following = false, followsViewer = false;
       if (state.user && state.user.id !== u.id) {

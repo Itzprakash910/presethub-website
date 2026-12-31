@@ -1791,3 +1791,14 @@ ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
 .menu-group .site-menu-grid{padding:4px 10px 10px}
 .upload-tabs{flex-wrap:wrap}
 .my-text-row{border-bottom:1px solid var(--border);padding:10px 0}
+
+#topLoader{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;height:3px;z-index:99999;opacity:0;pointer-events:none;overflow:hidden}
+#topLoader.show{opacity:1}
+#topLoader::after{content:"";display:block;width:40%;height:100%;background:var(--accent,#d4a373);animation:topLoad 1.1s ease-in-out infinite}
+@keyframes topLoad{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+button.is-loading{position:relative;pointer-events:none;opacity:.7}
+button.is-loading::after{content:"";position:absolute;right:8px;top:calc(50% - 7px);width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:btnSpin .7s linear infinite}
+@keyframes btnSpin{to{transform:rotate(360deg)}}
+/* Header Pro button: same box as the other round header buttons (size comes from .icon-btn). */
+.nav-actions .nav-pro{min-height:0;padding:0;margin:0;border:0;border-radius:50%;background:linear-gradient(135deg,#f0c987,#d4a373 55%,#b98248);color:#1c1c1c;justify-content:center}
+.nav-actions .nav-pro span{display:none}

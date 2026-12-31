@@ -1,3 +1,4 @@
+const { PRESET_LOOKUP, presetScore } = require('../utils/ranking');
 const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
@@ -117,7 +118,9 @@ router.get('/', async (req, res) => {
   const boostedIds = boosted.map(b => b._id);
   if (boostedIds.length) filter._id = { $nin: boostedIds };
   const [presetsRaw, total] = await Promise.all([
-    Preset.find(filter).sort(sortObj).skip((p - 1) * l).limit(l).lean(),
+    sort === 'top'
+      ? Preset.aggregate([{ $match: filter }, PRESET_LOOKUP, { $addFields: { rankScore: presetScore } }, { $sort: { rankScore: -1, createdAt: -1, _id: -1 } }, { $skip: (p - 1) * l }, { $limit: l }, { $project: { commentDocs: 0 } }])
+      : Preset.find(filter).sort(sortObj).skip((p - 1) * l).limit(l).lean(),
     Preset.countDocuments(filter)
   ]);
   const presets = [...boosted.map(b => ({ ...b, boosted: true })), ...presetsRaw].slice(0, l);

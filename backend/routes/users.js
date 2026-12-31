@@ -1,3 +1,4 @@
+const { creatorScore } = require('../utils/ranking');
 const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -106,15 +107,18 @@ router.get('/top', async (req, res) => {
   const pipeline = [
     { $match: { status: 'active' } },
     { $lookup: { from: 'presets', localField: '_id', foreignField: 'authorId', as: 'presets' } },
+    { $lookup: { from: 'textposts', localField: '_id', foreignField: 'authorId', pipeline: [{ $match: { status: 'approved' } }, { $project: { _id: 1 } }], as: 'texts' } },
     { $addFields: { approved: { $filter: { input: '$presets', as: 'p', cond: { $eq: ['$$p.status', 'approved'] } } } } },
     { $project: {
       name: 1, username: 1, avatar: 1, location: 1, 'subscription.expiry': 1,
       presetCount: { $size: '$approved' },
+      textCount: { $size: '$texts' },
       totalDownloads: { $sum: '$approved.downloads' },
       totalViews: { $sum: '$approved.views' },
       totalLikes: { $sum: { $map: { input: '$approved', as: 'p', in: { $size: { $ifNull: ['$$p.likes', []] } } } } },
       followers: { $size: { $ifNull: ['$followers', []] } }
-    }}
+    }},
+    { $addFields: { rankScore: creatorScore } }
   ];
   if (hasLocation) {
     // Haversine distance in km. Creators without a saved location are ranked after nearby creators.
@@ -132,9 +136,9 @@ router.get('/top', async (req, res) => {
       ]
     } } });
     pipeline.push({ $addFields: { nearbyRank: { $cond: [{ $ne: ['$distanceKm', null] }, 0, 1] } } });
-    pipeline.push({ $sort: { nearbyRank: 1, distanceKm: 1, followers: -1, totalDownloads: -1, totalViews: -1, presetCount: -1 } });
+    pipeline.push({ $sort: { nearbyRank: 1, distanceKm: 1, rankScore: -1, _id: 1 } });
   } else {
-    pipeline.push({ $sort: { followers: -1, totalDownloads: -1, totalViews: -1, presetCount: -1 } });
+    pipeline.push({ $sort: { rankScore: -1, followers: -1, _id: 1 } });
   }
   pipeline.push({ $project: { location: 0 } }, { $limit: 10 });
   const top = await User.aggregate(pipeline);

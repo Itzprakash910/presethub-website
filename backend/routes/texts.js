@@ -2,6 +2,7 @@
  * Text Prompts / Shayari: users post shayari, true lines, sad lines, captions, AI prompts…
  * Features: list/search/filter, create/edit/delete, like, copy counter, share counter, comments, viral alerts.
  */
+const { textScore } = require('../utils/ranking');
 const express = require('express');
 const mongoose = require('mongoose');
 const auth = require('../middleware/auth');
@@ -68,12 +69,15 @@ router.get('/', optionalAuth, async (req, res) => {
     const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = [{ title: rx }, { text: rx }, { tags: rx }, { author: rx }];
   }
-  const sort = req.query.sort === 'popular' ? { copies: -1, shares: -1, views: -1, _id: -1 } : { createdAt: -1, _id: -1 };
+  // Ranked by engagement unless the caller asks for the newest.
+  const ranked = req.query.sort !== 'new';
   const plainList = page === 1 && !q && !req.query.category && !req.query.author && !req.query.language;
   const boostedTexts = plainList ? await TextPost.find({ status: 'approved', boostUntil: { $gt: new Date() } }).sort({ boostUntil: -1 }).limit(4).lean() : [];
   if (boostedTexts.length) filter._id = { $nin: boostedTexts.map(b => b._id) };
   const [rawItems, total] = await Promise.all([
-    TextPost.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).lean(),
+    ranked
+      ? TextPost.aggregate([{ $match: filter.authorId ? { ...filter, authorId: new (require('mongoose').Types.ObjectId)(String(filter.authorId)) } : filter }, { $addFields: { rankScore: textScore } }, { $sort: { rankScore: -1, createdAt: -1, _id: -1 } }, { $skip: (page - 1) * limit }, { $limit: limit }])
+      : TextPost.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     TextPost.countDocuments(filter)
   ]);
   const items = [...boostedTexts, ...rawItems].slice(0, limit);

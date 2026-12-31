@@ -233,7 +233,7 @@
       grid.setAttribute('aria-busy', 'true');
       grid.innerHTML = textSkeleton(6);
       try {
-        const r = await api(`?limit=6&sort=new${selectedLanguage ? `&language=${encodeURIComponent(selectedLanguage)}` : ''}`);
+        const r = await api(`?limit=6&sort=top${selectedLanguage ? `&language=${encodeURIComponent(selectedLanguage)}` : ''}`);
         if (version !== loadVersion) return;
         grid.removeAttribute('aria-busy');
         lastItems = r.items;

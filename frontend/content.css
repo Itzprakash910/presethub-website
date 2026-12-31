@@ -83,3 +83,18 @@
 .legal-page h2 { line-height: 1.3; }
 .legal-page p + p { margin-top: 0; }
 .legal-page .back-link { min-height: 44px; }
+
+.page-bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;background:var(--card-bg);border-bottom:1px solid var(--border)}
+.page-bar a{color:var(--text);text-decoration:none;font-weight:700;padding:8px 12px;border-radius:999px}
+.page-bar a:not(.page-brand){border:1px solid var(--border)}
+.page-bar span{color:var(--accent-text,#b98248)}
+.legal-page{margin-top:18px;margin-left:12px;margin-right:12px;overflow-wrap:anywhere}
+@media(min-width:910px){.legal-page{margin-left:auto;margin-right:auto}}
+.legal-page>.logo{display:none}
+.legal-page .faq-item{border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.page-footer{padding:28px 20px calc(20px + env(safe-area-inset-bottom,0px))}
+.page-footer-grid{max-width:880px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:20px}
+.page-footer ul{list-style:none;padding:0;margin:8px 0 0}
+.page-footer li{margin:8px 0}
+.page-footer a{color:inherit}
+.page-copy{text-align:center;margin-top:18px;opacity:.8}
