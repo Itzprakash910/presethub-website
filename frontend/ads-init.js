@@ -1,9 +1,12 @@
-/* AdSense queue init (external so the strict CSP allows it). */
+/* Fills every <ins data-ad-slot-key> with its unit id from /ads-config.js (external so the CSP allows it). */
 (() => {
   const config = window.PresetHubAdsConfig || {};
-  const slot = document.querySelector('.adsbygoogle[data-ad-slot-key="home"]');
-  if (!slot || !config.client || !config.homeSlot) return;
-  slot.dataset.adClient = config.client;
-  slot.dataset.adSlot = config.homeSlot;
-  (window.adsbygoogle = window.adsbygoogle || []).push({});
+  if (!config.client || Number(localStorage.getItem('ph_pro_until') || 0) > Date.now()) return;
+  document.querySelectorAll('ins.adsbygoogle[data-ad-slot-key]').forEach(slot => {
+    const id = config[`${slot.dataset.adSlotKey}Slot`];
+    if (!id) return;
+    slot.dataset.adClient = config.client;
+    slot.dataset.adSlot = id;
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+  });
 })();

@@ -110,7 +110,7 @@
         <a href="/privacy.html">Privacy Policy</a> · <a href="/cookies.html">Cookie Policy</a>
         <div class="cookie-choices" hidden>
           ${ROW('analytics', 'Analytics', 'Google Analytics 4 measures visits and which pages are used.')}
-          ${ROW('ads', 'Advertising', 'Google AdSense shows ads. Pro members never see ads.')}
+          ${ROW('ads', 'Advertising', 'Personalised Google ads. If off, ads are non-personalised. Pro members never see ads.')}
           ${ROW('marketing', 'Marketing', 'Meta Pixel measures the results of our ads.')}
         </div>
       </div>

@@ -1,19 +1,5 @@
-// ============================================================
-// Monetag — Vignette Banner (Robust tag, zone 12578638)
-// MUST be at the top: options must be set before importScripts runs.
-// Verify domain + zoneId from Monetag dashboard if the banner doesn't appear.
-// ============================================================
-self.options = {
-  domain: "3nbf4.com",
-  zoneId: 12578638
-};
-self.lary = "";
-importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
-
-// ============================================================
-// PresetHub Service Worker (original — unchanged below)
-// ============================================================
-const STATIC_CACHE = 'presethub-static-v28';
+// PresetHub Service Worker
+const STATIC_CACHE = 'presethub-static-v29';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [

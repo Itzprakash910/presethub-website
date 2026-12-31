@@ -693,9 +693,6 @@
                data-ad-layout-key="-gw-3+1f-3d+2z"
                data-ad-client="${esc(adsense.client)}"
                data-ad-slot="${esc(adsense.presetDetailSlot)}"></ins>
-          <script>
-               (adsbygoogle = window.adsbygoogle || []).push({});
-          </script>
         </div>
       ` : '';
 
@@ -740,7 +737,7 @@
         
       // मोडल खुलने के बाद विज्ञापन को रीफ्रेश/लोड करें
       setTimeout(() => {
-        if (window.adsbygoogle) {
+        if (document.querySelector('.modal-ad-container ins.adsbygoogle:not([data-adsbygoogle-status])')) {
           try { (adsbygoogle = window.adsbygoogle || []).push({}); } catch(e) {}
         }
       }, 500);

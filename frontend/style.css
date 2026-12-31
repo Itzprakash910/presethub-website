@@ -1783,3 +1783,5 @@ button, .btn, .tx-btn, .cd-btn, .tx-primary, .pro-buy {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
