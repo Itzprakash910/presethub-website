@@ -19,7 +19,7 @@ services:
       - key: ADSENSE_CLIENT
         value: ca-pub-3554311294133493
       - key: ADSENSE_HOME_SLOT
-        value: "6615443958"
+        value: "5050102843"
       - key: ADSENSE_PRESET_DETAIL_SLOT
         value: "2217571977"
       - key: NODE_VERSION
