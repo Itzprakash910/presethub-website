@@ -31,4 +31,16 @@ function extendedExpiry(user, days) {
   return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
-module.exports = { getPlans, PRO_FEATURES, isProUser, extendedExpiry };
+// Atomic updates (MongoDB pipeline), so two payments or refunds at the same moment cannot overwrite each other.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const addDaysStage = days => ({ $add: [{ $cond: [{ $gt: ['$subscription.expiry', new Date()] }, '$subscription.expiry', new Date()] }, days * DAY_MS] });
+
+// A refund takes back only the days of the refunded plan; time from other payments or admin gifts stays.
+async function removePlanDays(User, userId, planId) {
+  const days = getPlans()[planId]?.days;
+  if (!days) return;
+  await User.updateOne({ _id: userId, 'subscription.expiry': { $ne: null } }, [{ $set: { 'subscription.expiry': { $subtract: ['$subscription.expiry', days * DAY_MS] } } }], { updatePipeline: true });
+  await User.updateOne({ _id: userId, 'subscription.expiry': { $lte: new Date() } }, { $set: { 'subscription.expiry': null, 'subscription.tier': 'free', 'subscription.plan': '' } });
+}
+
+module.exports = { addDaysStage, removePlanDays, getPlans, PRO_FEATURES, isProUser, extendedExpiry };
