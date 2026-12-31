@@ -1,9 +1,9 @@
 // PresetHub Service Worker
-const STATIC_CACHE = 'presethub-static-v29';
+const STATIC_CACHE = 'presethub-static-v34';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [
-  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.7', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.10', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.4', '/shayari/',
+  '/', '/index.html', '/manifest.json', '/icons.css?v=3.26.2', '/style.css?v=3.26.14', '/request-utils.js?v=3.26.8', '/app.js?v=3.26.16', '/qr.js?v=3.26.2', '/share-card.js?v=3.26.2', '/texts.js?v=3.26.14', '/shayari/',
   '/privacy.html', '/terms.html', '/about.html', '/blog.html', '/community-guidelines.html',
   '/copyright-policy.html', '/refund-policy.html', '/creator-program.html', '/faq.html', '/contact.html',
   '/download-guide.html', '/lightroom-guide.html', '/download-app.html', '/cookies.html', '/tools.html',

@@ -910,7 +910,13 @@
       document.head.appendChild(s);
     });
   }
-  async function openCheckout(endpoint, body) { return openRazorpayCheckout(endpoint, body); }
+  let checkoutBusy = false;
+  async function openCheckout(endpoint, body) {
+    if (checkoutBusy) throw new Error('A payment is already open.');
+    checkoutBusy = true;
+    try { return await openRazorpayCheckout(endpoint, body); }
+    finally { checkoutBusy = false; }
+  }
   async function startPayment(p) {
     if (!requireAuth()) return;
     return openCheckout('/payments/razorpay/create-order', { presetId: p.id });
@@ -1136,10 +1142,12 @@
   }
 
   // ============ PROFILE ============
+  const handleUrl = u => /^[a-z0-9_.]{3,30}$/.test(u?.username || '') ? `/@${u.username}` : profileUrl(u);
+
   async function openCreatorMenu(id) {
     try {
       const u = await api(`/users/${encodeURIComponent(id)}`);
-      const profileLink = profileUrl(u);
+      const profileLink = handleUrl(u);
       openModal(`<div class="creator-action-menu">
         <div class="creator-menu-head">
           <div class="profile-avatar mini">${u.avatar ? imgTag(u.avatar, `${esc(u.name || 'Creator')} avatar`, '', 320) : esc((u.name || 'U').charAt(0).toUpperCase())}</div>
@@ -1156,7 +1164,7 @@
   async function shareProfile(id) {
     try {
       const u = await api(`/users/${encodeURIComponent(id)}`);
-      const url = `${location.origin}${profileUrl(u)}`;
+      const url = `${location.origin}${handleUrl(u)}`;
       if (navigator.share) await navigator.share({ title: `${u.name || u.username || 'Creator'} on PresetHub`, text: `Check out ${u.name || u.username || 'this creator'} on PresetHub.`, url });
       else { await navigator.clipboard.writeText(url); toast('Profile link copied'); }
     } catch (e) { if (e?.name !== 'AbortError') toast(e.message || 'Unable to share profile', 'error'); }
@@ -1373,19 +1381,31 @@
     const raw = atob((base64String + padding).replace(/-/g, '+').replace(/_/g, '/'));
     return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
   }
+  async function dropPushSubscription() {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (!sub) return;
+      await api('/users/push/subscribe', { method: 'DELETE', body: JSON.stringify({ endpoint: sub.endpoint }) });
+      await sub.unsubscribe();
+    } catch (_) {}
+  }
   async function refreshUnreadNotifications() {
     if (!state.user) return;
     try {
       const list = await api('/users/me/notifications');
       const unread = (list || []).filter(n => !n.read);
+      const badge = $('#notificationBadge'); if (badge) { badge.textContent = unread.length > 99 ? '99+' : String(unread.length); badge.hidden = unread.length < 1; }
       const latest = unread[0];
-      if (latest && !state.notificationIds.has(String(latest._id || latest.id || latest.createdAt))) {
-        state.notificationIds.add(String(latest._id || latest.id || latest.createdAt));
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('PresetHub', { body: latest.message, icon:'/assets/icons/icon-192.png', data:{url:latest.link || '/'} });
+      const key = latest && String(latest._id || latest.id || latest.createdAt);
+      if (latest && !state.notificationIds.has(key)) {
+        state.notificationIds.add(key);
+        if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+          // Android Chrome does not allow new Notification(); the service worker works everywhere.
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification('PresetHub', { body: latest.message, icon: '/assets/icons/icon-192.png', tag: 'presethub-notification', data: { url: latest.link || '/' } });
         }
       }
-      const badge = $('#notificationBadge'); if (badge) { badge.textContent = unread.length > 99 ? '99+' : String(unread.length); badge.hidden = unread.length < 1; }
     } catch (_) {}
   }
 
@@ -1402,14 +1422,15 @@
     if (!requireAuth()) return;
     openModal(`
       <div class="upload-panel">
-        <h2>Upload Presets</h2>
+        <h2>Upload</h2>
         <div class="upload-tabs">
           <button class="upload-tab active" data-upload-tab="single">📄 Single Upload</button>
-          <button class="upload-tab" data-upload-tab="bulk">📦 Bulk Upload (max 20)</button>
+          <button class="upload-tab" data-upload-tab="bulk">📦 Bulk Upload (max 8)</button>
+          <button class="upload-tab" data-upload-tab="text">✍️ Shayari / Text Prompt</button>
         </div>
 
         <form id="uploadForm" enctype="multipart/form-data" data-tab="single">
-          <p style="color:var(--muted);font-size:0.85rem;margin-bottom:14px">Accepted: XMP, DNG, LRTEMPLATE, CUBE, 3DL, LOOK, COSTYLE, XML, JSON, ZIP. Max 100MB each.</p>
+          <p style="color:var(--muted);font-size:0.85rem;margin-bottom:14px">Accepted: XMP, DNG, LRTEMPLATE, CUBE, 3DL, LOOK, COSTYLE, XML, JSON, ZIP. Max 19MB per file.</p>
           <div class="form-group"><label>Preset name</label><input name="name" required maxlength="100"></div>
           <div class="form-group"><label>Description</label><textarea name="description" maxlength="500"></textarea></div>
           <div class="form-group"><label>Category</label><input name="category" maxlength="50" placeholder="Natural, Vintage…"></div>
@@ -1426,7 +1447,7 @@
             Example: <code>Sunset.xmp</code> + <code>Sunset.jpg</code> → 1 preset. If no name match, previews pair by order.
           </div>
           <div class="form-group">
-            <label>Preset files (up to 20)</label>
+            <label>Preset files (up to 8, total 50MB)</label>
             <input name="files" type="file" accept=".xmp,.dng,.lrtemplate,.cube,.3dl,.look,.costyle,.xml,.json,.zip" multiple required>
           </div>
           <div class="form-group">
@@ -1439,12 +1460,42 @@
           <div class="form-group"><label>Description (applies to all, optional)</label><textarea name="description" maxlength="500" placeholder="Common description (preset name used if empty)"></textarea></div>
           <button class="btn btn-accent" type="submit">Publish All Presets</button>
         </form>
+
+        <div data-tab="text" class="settings-menu-grid" hidden>
+          <button type="button" class="menu-action" data-action="new-text" data-category="love"><i class="fas fa-pen-nib"></i><span>Post Shayari / Quote</span></button>
+          <button type="button" class="menu-action" data-action="new-text" data-category="ai-prompt"><i class="fas fa-wand-magic-sparkles"></i><span>Post AI Prompt</span></button>
+          <button type="button" class="menu-action" data-action="my-texts"><i class="fas fa-list"></i><span>My posts (edit / delete)</span></button>
+        </div>
       </div>`);
+  }
+
+  function uploadSizeError(files, images, totalMb) {
+    const MB = 1024 * 1024;
+    if (files.some(f => f.size > 19 * MB)) return 'Each preset file must be 19MB or smaller';
+    if (images.some(f => f.size > 5 * MB)) return 'Each preview image must be 5MB or smaller';
+    if ([...files, ...images].reduce((n, f) => n + f.size, 0) > totalMb * MB) return `Total upload must be ${totalMb}MB or smaller`;
+    return '';
+  }
+
+  async function showMyTexts() {
+    if (!requireAuth()) return;
+    try {
+      const r = await api(`/texts?author=${encodeURIComponent(state.user.id)}&limit=30&t=${Date.now()}`);
+      state.myTexts = r.items || [];
+      openModal(`<div class="upload-panel"><h2>My text posts</h2>${state.myTexts.map(t => `<div class="my-text-row"><p>${esc((t.title || t.text).slice(0, 120))}</p><a class="btn btn-outline btn-sm" href="/shayari/${esc(t.id)}/">View</a> <button type="button" class="btn btn-outline btn-sm" data-action="edit-text" data-id="${esc(t.id)}">Edit</button> <button type="button" class="btn btn-outline btn-sm" data-action="delete-text" data-id="${esc(t.id)}">Delete</button></div>`).join('') || '<p>No posts yet.</p>'}<button type="button" class="btn btn-accent" data-action="new-text">Write new post</button></div>`);
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  function editMyText(id) {
+    const t = (state.myTexts || []).find(x => String(x.id) === id);
+    if (!t) return;
+    openModal(`<form id="textEditForm" class="upload-panel" data-id="${esc(id)}"><h2>Edit post</h2><div class="form-group"><label>Your text</label><textarea name="text" rows="8" minlength="5" maxlength="2000" required>${esc(t.text)}</textarea></div><button class="btn btn-accent" type="submit">Save</button></form>`);
   }
 
   async function submitUpload(form) {
     if (!state.user) return requireAuth();
     const fd = new FormData(form);
+    const problem = uploadSizeError([fd.get('file')].filter(Boolean), [fd.get('previewImage')].filter(Boolean), 38);
+    if (problem) return toast(problem, 'error');
     const tags = String(fd.get('tags') || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 10);
     fd.delete('tags'); tags.forEach(t => fd.append('tags', t));
     const uploadId = makeId(); fd.append('uploadId', uploadId);
@@ -1458,7 +1509,11 @@
     const fd = new FormData(form);
     const files = fd.getAll('files');
     if (!files.length) return toast('Select at least one preset file', 'error');
-    if (files.length > 20) return toast('Max 20 presets per bulk upload', 'error');
+    if (files.length > 8) return toast('Max 8 presets per bulk upload', 'error');
+    const previews = fd.getAll('previewImages').filter(f => f.size);
+    const problem = uploadSizeError(files, previews, 50);
+    if (problem) return toast(problem, 'error');
+    fd.delete('previewImages'); previews.forEach(f => fd.append('previewImages', f));
 
     const btn = form.querySelector('button[type="submit"]');
     const origText = btn.textContent;
@@ -1470,16 +1525,15 @@
     fd.set('batchId', batchId);
 
     try {
-      const r = await api('/presets/bulk', { method: 'POST', body: fd });
+      const r = await xhrUpload('POST', '/presets/bulk', fd, state.token, p => uploadProgress(`Uploading ${files.length} preset(s)`, p));
       closeModal();
-      toast(`✅ ${r.created} preset(s) ${'published'}${r.failed ? `, ${r.failed} failed` : ''}`);
-      loadPresets();
-      if (r.failed > 0 && r.errors) {
-        console.warn('Bulk upload errors:', r.errors);
-      }
+      const failedNames = (r.errors || []).map(x => x.file).join(', ');
+      toast(`${r.created} preset(s) published${r.failed ? `, ${r.failed} failed: ${failedNames}` : ''}`, r.created ? 'success' : 'error');
+      loadPresets(true, true); loadFeatured(true); refreshUnreadNotifications();
     } catch (e) {
       toast(e.message, 'error');
     } finally {
+      hideUploadProgress(700);
       btn.disabled = false;
       btn.textContent = origText;
     }
@@ -1658,18 +1712,24 @@
   }
   function openSiteMenu() {
     const u = state.user;
-    const items = u ? [
-      ...(u.role === 'admin' ? [['fa-crown','Admin Panel','admin-panel']] : []),
-      ['fa-fire', `${state.user?.streakCurrent || 0}-day streak · Check in`, 'daily-streak'], ['fa-chart-line', 'My dashboard', 'my-dashboard'], ['fa-crown', state.user?.isPro ? 'Pro Active' : 'Go Pro','pro'], ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-cloud-arrow-up','Upload Preset','upload'], ['fa-user','Profile','my-profile'], ['fa-paper-plane','Telegram link code','telegram-link'],
-      ['fa-heart','Wishlist','wishlist-page'], ['fa-download','Downloads','downloads'], ['fa-bell','Notifications','notifications'],
-      ['fa-message','Messages','messages'], ['fa-link','Share Links','my-shares'],
-      ['fa-gear','Settings & Security','settings'],
-      ['fa-circle-info','About PresetHub','site-about'], ['fa-circle-question','FAQ','site-faq'], ['fa-right-from-bracket','Log out','logout'], ['fa-user-xmark','Delete Account','delete-account']
+    const dark = document.body.classList.contains('dark');
+    const theme = [dark ? 'fa-sun' : 'fa-moon', dark ? 'Light mode' : 'Dark mode', 'theme'];
+    const help = ['Help', [['fa-circle-info','About PresetHub','site-about'], ['fa-circle-question','FAQ','site-faq'], ['fa-envelope','Contact','site-contact']]];
+    const groups = u ? [
+      ['My profile', [['fa-user','Profile','my-profile'], ['fa-user-pen','Edit profile','edit-profile'], ['fa-heart','Wishlist','wishlist-page'], ['fa-download','Downloads','downloads'], ['fa-link','Share Links','my-shares']]],
+      ['Create', [['fa-cloud-arrow-up','Upload Preset','upload'], ['fa-feather','Post Shayari / Prompt','new-text'], ['fa-list','My text posts','my-texts'], ['fa-chart-line','My dashboard','my-dashboard'], ['fa-fire',`${u.streakCurrent || 0}-day streak · Check in`,'daily-streak'], ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-crown', u.isPro ? 'Pro Active' : 'Go Pro','pro']]],
+      ['Inbox', [['fa-bell','Notifications','notifications'], ['fa-message','Messages','messages']]],
+      ['Settings', [['fa-gear','Settings & Security','settings'], theme, ['fa-paper-plane','Telegram link code','telegram-link'], ...(u.role === 'admin' ? [['fa-screwdriver-wrench','Admin Panel','admin-panel']] : [])]],
+      help,
+      ['Account', [['fa-right-from-bracket','Log out','logout']]]
     ] : [
-      ['fa-pen-nib','Shayari / Text Prompts','texts-page'], ['fa-download','Install PresetHub','install'], ['fa-moon','Theme','theme'], ['fa-right-to-bracket','Log in','login'], ['fa-user-plus','Create Account','signup'],
-      ['fa-circle-info','About PresetHub','site-about'], ['fa-circle-question','FAQ','site-faq'], ['fa-envelope','Contact','site-contact']
+      ['Account', [['fa-right-to-bracket','Log in','login'], ['fa-user-plus','Create Account','signup']]],
+      ['Explore', [['fa-pen-nib','Shayari / Text Prompts','texts-page']]],
+      ['Settings', [theme, ['fa-download','Install PresetHub','install']]],
+      help
     ];
-    openModal(`<div class="site-menu"><div class="site-menu-head"><img class="site-menu-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub P logo"><div><span class="eyebrow">PRESETHUB</span><h2>${u ? esc(u.name || u.username || 'Account') : 'Welcome'}</h2><small>${u ? '@'+esc(u.username || 'user') : 'Explore presets and creators'}</small></div></div><div class="site-menu-grid">${items.map(([icon,label,action])=>`<button class="site-menu-item" data-action="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div></div>`);
+    const html = groups.map(([title, items], i) => `<details class="menu-group"${i === 0 ? ' open' : ''}><summary>${title}</summary><div class="site-menu-grid">${items.map(([icon,label,action]) => `<button type="button" class="site-menu-item" data-action="${action}"><i class="fas ${icon}" aria-hidden="true"></i><span>${label}</span></button>`).join('')}</div></details>`).join('');
+    openModal(`<div class="site-menu"><div class="site-menu-head"><img class="site-menu-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub P logo"><div><span class="eyebrow">PRESETHUB</span><h2>${u ? esc(u.name || u.username || 'Account') : 'Welcome'}</h2><small>${u ? '@'+esc(u.username || 'user') : 'Explore presets and creators'}</small></div></div>${html}</div>`);
   }
 
   function showSettingsMenu() {
@@ -1695,6 +1755,7 @@
           ${emailStatus}
           <button type="button" class="menu-action" data-action="my-data"><i class="fas fa-file-arrow-down"></i><span>Download my data</span></button>
           <button type="button" class="menu-action" data-action="account-help"><i class="fas fa-life-ring"></i><span>Account help</span></button>
+          <button type="button" class="menu-action" data-action="delete-account"><i class="fas fa-user-xmark"></i><span>Delete account</span></button>
         </div>
       </section>
     </div>`);
@@ -1828,7 +1889,7 @@
     }
     if (shortcutAction === 'logout') {
       if (state.user) {
-        try { await api('/auth/logout', { method: 'POST' }); } catch (_) {} try { if (window.caches) (await caches.keys()).filter(k => k.startsWith('presethub-api')).forEach(k => caches.delete(k)); } catch (_) {}
+        await dropPushSubscription(); try { await api('/auth/logout', { method: 'POST' }); } catch (_) {} try { if (window.caches) (await caches.keys()).filter(k => k.startsWith('presethub-api')).forEach(k => caches.delete(k)); } catch (_) {}
         state.token = '';
         state.user = null;
         announceAuthChange();
@@ -1904,7 +1965,7 @@
     if (e.target.dataset.uploadTab) {
       const tab = e.target.dataset.uploadTab;
       document.querySelectorAll('.upload-tab').forEach(t => t.classList.toggle('active', t.dataset.uploadTab === tab));
-      document.querySelectorAll('form[data-tab]').forEach(f => { f.hidden = f.dataset.tab !== tab; });
+      document.querySelectorAll('[data-tab]').forEach(f => { f.hidden = f.dataset.tab !== tab; });
       return;
     }
 
@@ -1942,7 +2003,7 @@
     if (action === 'signup') { openAuth('signup'); return; }
     if (action === 'account') { openAccount(); return; }
     if (action === 'logout') {
-      try { await api('/auth/logout', { method: 'POST' }); } catch (_) {} try { if (window.caches) (await caches.keys()).filter(k => k.startsWith('presethub-api')).forEach(k => caches.delete(k)); } catch (_) {}
+      await dropPushSubscription(); try { await api('/auth/logout', { method: 'POST' }); } catch (_) {} try { if (window.caches) (await caches.keys()).filter(k => k.startsWith('presethub-api')).forEach(k => caches.delete(k)); } catch (_) {}
       state.token = ''; state.user = null;
       localStorage.removeItem('presethub_token');
       updateAuthUI(); closeModal(); announceAuthChange(); toast('Logged out');
@@ -1950,7 +2011,7 @@
     }
     if (action === 'upload') { openUpload(); return; }
     if (action === 'pro') { closeModal(); showProModal(); return; }
-    if (action === 'buy-pro') { buyPro(); return; }
+    if (action === 'buy-pro') { Promise.resolve(buyPro()).catch(err => toast(err.message || 'Payment could not be started', 'error')); return; }
     if (action === 'texts-page') { window.location.href = '/shayari/'; return; }
     if (action === 'wishlist' || action === 'wishlist-page') {
       action === 'wishlist' ? toggleWishlist(el.dataset.id) : showWishlist();
@@ -1958,6 +2019,19 @@
     }
     if (action === 'downloads') { showDownloads(); return; }
     if (action === 'notifications') { showNotifications(); return; }
+    if (action === 'new-text') {
+      if (!requireAuth()) return;
+      if (!window.PresetHubTexts) { toast('Still loading, please try again', 'info'); return; }
+      closeModal(); window.PresetHubTexts.composer(window.__txAfterPost, el.dataset.category); return;
+    }
+    if (action === 'my-texts') { showMyTexts(); return; }
+    if (action === 'edit-text') { editMyText(el.dataset.id); return; }
+    if (action === 'delete-text') {
+      if (!confirm('Delete this post permanently?')) return;
+      try { await api(`/texts/${encodeURIComponent(el.dataset.id)}`, { method: 'DELETE' }); toast('Post deleted'); window.__txAfterPost?.(); showMyTexts(); }
+      catch (e) { toast(e.message, 'error'); }
+      return;
+    }
     if (action === 'enable-notifications') { requestNotificationPermission(); return; }
     if (action === 'open-notification') { const nid=el.dataset.notificationId; if(nid) api(`/users/notifications/read/${encodeURIComponent(nid)}`, {method:'POST'}).catch(()=>{}); const link=el.dataset.link||'/'; closeModal(); if(link.startsWith('/')) { const url=new URL(link,location.origin); const route=url.pathname.match(/^\/(profile|preset)\/([a-f0-9]{24})(?:\/([^/]*))?\/?$/i); if(route) openRoute({type:route[1].toLowerCase(),id:route[2],slug:route[3]}); else if(link==='/'||link.startsWith('/?')) location.href=link; else requestExit(link); } return; }
     if (action === 'read-notifications') {
@@ -2035,13 +2109,20 @@
       return;
     }
     if (action === 'install') { installPWA(); return; }
-    if (action === 'admin-panel') { if (state.user?.role === 'admin') location.href = state.user.adminUrl || '/admin.html'; return; }
+    if (action === 'admin-panel') {
+      if (state.user?.role !== 'admin') return;
+      const url = state.user.adminUrl || (await api('/auth/me').catch(() => null))?.user?.adminUrl;
+      if (url) location.href = url; else toast('Set ADMIN_PATH (20+ characters) on the server first', 'error');
+      return;
+    }
     if (action === 'settings') { showSettingsMenu(); return; }
     if (action === 'theme') {
       document.body.classList.toggle('dark');
       localStorage.setItem('presethub_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
-      const icon = el.querySelector('i');
-      if (icon) icon.className = document.body.classList.contains('dark') ? 'fas fa-sun' : 'fas fa-moon';
+      const dark = document.body.classList.contains('dark');
+      const icon = el.querySelector('i'); const label = el.querySelector('span');
+      if (icon) icon.className = dark ? 'fas fa-sun' : 'fas fa-moon';
+      if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
       return;
     }
   });
@@ -2090,6 +2171,12 @@
       return;
     }
     if (e.target.id === 'uploadForm') { e.preventDefault(); submitUpload(e.target); return; }
+    if (e.target.id === 'textEditForm') {
+      e.preventDefault();
+      try { await api(`/texts/${encodeURIComponent(e.target.dataset.id)}`, { method: 'PUT', body: JSON.stringify({ text: new FormData(e.target).get('text') }) }); toast('Post updated'); window.__txAfterPost?.(); showMyTexts(); }
+      catch (err) { toast(err.message, 'error'); }
+      return;
+    }
     if (e.target.id === 'bulkUploadForm') { e.preventDefault(); submitBulkUpload(e.target); return; }
     if (e.target.id === 'supportRequestForm') { e.preventDefault(); try { await api('/users/me/support-request',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))}); closeModal(); toast('Request sent to admin.'); } catch(err) { toast(err.message,'error'); } return; }
     if (e.target.id === 'profileForm') {

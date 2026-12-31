@@ -145,7 +145,7 @@
       catch (e) { toast(e.message, 'error'); }
     });
   }
-  async function composer(onDone) {
+  async function composer(onDone, category) {
     if (await needLogin()) return;
     const m = openModal(`<h2 class="tx-h">✍️ Post a Shayari / Text</h2>
       <label class="tx-label">Title (optional)<input id="txTitle" maxlength="120" placeholder="e.g. Dil ki baat"></label>
@@ -156,6 +156,7 @@
       <label class="tx-label">Tags (comma separated)<input id="txTags" maxlength="120" placeholder="dard, yaad, zindagi"></label>
       <p class="tx-post-error" id="txPostError" role="status" hidden></p>
       <button type="button" class="tx-primary tx-wide" data-t-action="submit-post">Publish</button>`);
+    if (Object.hasOwn(CATS, category || '')) $('#txCat', m).value = category;
     const ta = $('#txText', m); ta.addEventListener('input', () => { $('#txCount', m).textContent = ta.value.length; });
     m.addEventListener('click', async ev => {
       const resend = ev.target.closest('[data-t-action="resend-verification"]');

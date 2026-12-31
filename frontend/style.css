@@ -1785,3 +1785,9 @@ button, .btn, .tx-btn, .cd-btn, .tx-primary, .pro-buy {
 }
 
 ins.adsbygoogle[data-ad-status="unfilled"] { display: none !important; }
+
+.menu-group{border:1px solid var(--border);border-radius:14px;margin-top:10px;overflow:hidden}
+.menu-group summary{padding:13px 14px;font-weight:700;cursor:pointer}
+.menu-group .site-menu-grid{padding:4px 10px 10px}
+.upload-tabs{flex-wrap:wrap}
+.my-text-row{border-bottom:1px solid var(--border);padding:10px 0}
