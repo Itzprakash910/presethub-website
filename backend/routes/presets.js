@@ -46,6 +46,12 @@ function publicAssetUrl(value) {
   return `${SITE_URL}/assets/images/og-image.png`;
 }
 
+// 0 = free. Paid presets must be inside the range checkout accepts (₹1 to ₹1,00,000).
+function cleanPrice(v) {
+  const n = Math.round((parseFloat(v) || 0) * 100) / 100;
+  return n <= 0 ? 0 : Math.min(100000, Math.max(1, n));
+}
+
 function toPublicPreset(p) {
   return {
     id: p._id.toString(),
@@ -140,7 +146,7 @@ router.get('/search', async (req, res) => {
 });
 
 // ===== BULK UPLOAD (BEFORE /:id) =====
-router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, async (req, res) => {
+router.post('/bulk', auth, require('../utils/emailVerification').requireVerifiedEmail, uploadLimiter, uploadConcurrency, bulkUploadFields, async (req, res) => {
   try {
     validateParsedUploads(req);
     const user = await User.findById(req.user.id).select('name').lean();
@@ -154,7 +160,7 @@ router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, a
 
     const common = {
       category: (req.body.category || 'General').trim().slice(0, 50),
-      price: Math.max(0, Math.min(999999.99, parseFloat(req.body.price) || 0)),
+      price: cleanPrice(req.body.price),
       description: (req.body.description || '').trim().slice(0, 500),
       tags: String(req.body.tags || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean).slice(0, 10)
     };
@@ -172,6 +178,7 @@ router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, a
       const file = presetFiles[i];
       let createdFileUrl = '';
       let createdPreviewUrl = '';
+      let fileStorageKey = '', previewStorageKey = '';
       try {
         const fileBase = path.basename(file.originalname, path.extname(file.originalname)).toLowerCase();
         const displayName = path.basename(file.originalname, path.extname(file.originalname))
@@ -186,13 +193,13 @@ router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, a
 
         const previewFile = previewMap[fileBase] || previewFiles[i];
 
-        const fileKey = `presets/${uuidv4()}${path.extname(file.originalname)}`;
+        const fileKey = fileStorageKey = `presets/${uuidv4()}${path.extname(file.originalname)}`;
         const fileUrl = await uploadToMongo(file.buffer, fileKey, 'application/octet-stream', { kind: 'preset', presetUpload: true });
         createdFileUrl = fileUrl;
 
         let previewImage = '';
         if (previewFile) {
-          const pKey = `previews/${uuidv4()}${path.extname(previewFile.originalname)}`;
+          const pKey = previewStorageKey = `previews/${uuidv4()}${path.extname(previewFile.originalname)}`;
           previewImage = await uploadToMongo(previewFile.buffer, pKey, safeImageContentType(previewFile), { kind: 'preview' });
           createdPreviewUrl = previewImage;
           delete previewMap[fileBase];
@@ -206,7 +213,7 @@ router.post('/bulk', auth, uploadLimiter, uploadConcurrency, bulkUploadFields, a
           price: common.price,
           author: user.name,
           authorId: user._id,
-          fileUrl, previewImage,
+          fileUrl, previewImage, fileStorageKey, previewStorageKey,
           size: file.size,
           originalName: file.originalname,
           status: 'approved',
@@ -361,7 +368,7 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
       description: description || '',
       category: category || 'General',
       tags: tags ? (typeof tags === 'string' ? tags.split(',') : (Array.isArray(tags) ? tags : [])).map(t => String(t).trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 10) : [],
-      price: Math.max(0, Math.min(999999.99, parseFloat(price) || 0)),
+      price: cleanPrice(price),
       author: user.name,
       authorId: user._id,
       fileUrl, fileStorageKey, previewImage, previewStorageKey,
@@ -591,7 +598,7 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
     if (description !== undefined) preset.description = String(description).trim().slice(0, 500);
     if (category !== undefined) preset.category = String(category).trim().slice(0, 50) || 'General';
     if (tags !== undefined) preset.tags = (typeof tags === 'string' ? tags.split(',') : tags).map(t => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 10);
-    if (price !== undefined && price !== '') preset.price = Math.max(0, Math.min(999999.99, parseFloat(price) || 0));
+    if (price !== undefined && price !== '') preset.price = cleanPrice(price);
 
     const oldFileUrl = preset.fileUrl;
     const oldPreviewUrl = preset.previewImage;

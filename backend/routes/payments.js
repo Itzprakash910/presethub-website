@@ -3,7 +3,7 @@
 const express = require('express');
 const auth = require('../middleware/auth');
 const { Order, Preset, User, TextPost, Boost } = require('../models');
-const { getPlans, PRO_FEATURES, isProUser, extendedExpiry } = require('../utils/plans');
+const { getPlans, PRO_FEATURES, isProUser, addDaysStage } = require('../utils/plans');
 const { boostWindow, nextBoostEnd } = require('../utils/boosts');
 const { adminAlert } = require('../utils/alerts');
 const { createNotification } = require('../utils/notifications');
@@ -38,13 +38,11 @@ async function activateSubscription(order) {
   if (!plan) return;
   const user = await User.findById(order.userId).select('subscription name email');
   if (!user) return;
-  const expiry = extendedExpiry(user, plan.days);
-  await User.updateOne({ _id: user._id }, {
-    $set: {
-      'subscription.tier': 'pro', 'subscription.plan': plan.id, 'subscription.expiry': expiry,
-      'subscription.since': user.subscription?.since || new Date(), 'subscription.lastOrderId': String(order._id)
-    }
-  });
+  await User.updateOne({ _id: user._id }, [{ $set: {
+    'subscription.tier': 'pro', 'subscription.plan': plan.id, 'subscription.expiry': addDaysStage(plan.days),
+    'subscription.since': { $ifNull: ['$subscription.since', new Date()] }, 'subscription.lastOrderId': { $literal: String(order._id) }
+  } }], { updatePipeline: true });
+  const expiry = (await User.findById(user._id).select('subscription').lean()).subscription.expiry;
   await createNotification(user._id, 'subscription', `👑 PresetHub Pro is active until ${expiry.toLocaleDateString('en-IN')}. Ads are now removed — enjoy!`, '/', '👑 Welcome to Pro');
   adminAlert({
     type: 'subscription', severity: 'info', title: `New Pro subscription: ${plan.label}`,

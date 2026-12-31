@@ -7,7 +7,7 @@ const auth = require('../middleware/auth');
 const rz = require('../utils/razorpay');
 const { Order, Preset, User, TextPost, Boost } = require('../models');
 const B = require('../utils/boosts');
-const { getPlans } = require('../utils/plans');
+const { getPlans, removePlanDays } = require('../utils/plans');
 const { adminAlert, securityAlert } = require('../utils/alerts');
 const { createNotification } = require('../utils/notifications');
 const { markOrderPaid } = require('./payments');
@@ -80,6 +80,11 @@ async function syncOrder(order, knownPaymentId = '') {
     adminAlert({ type: 'payment', severity: 'critical', title: 'Duplicate ₹1 trial payment held: refund it', fingerprint: `rzp-dup-trial-${order._id}`, details: { orderId: String(order._id), razorpayPayment: String(paid.id) } });
     return 'suspicious';
   }
+  if (order.kind === 'preset' && await Order.exists({ _id: { $ne: order._id }, userId: order.userId, presetId: order.presetId, status: 'paid' })) {
+    await Order.updateOne(open, { $set: { status: 'suspicious', paymentId: String(paid.id), failureReason: 'Preset was already paid for: refund this payment.' } });
+    adminAlert({ type: 'payment', severity: 'critical', title: 'Duplicate preset payment held: refund it', fingerprint: `rzp-dup-preset-${order._id}`, details: { orderId: String(order._id), razorpayPayment: String(paid.id) } });
+    return 'suspicious';
+  }
   await markOrderPaid(order, { paymentId: paid.id, utr: '', completedAt: new Date((paid.created_at || Date.now() / 1000) * 1000) });
   return 'paid';
 }
@@ -88,10 +93,7 @@ async function syncOrder(order, knownPaymentId = '') {
 // (preset access checks look for status 'paid', so the refunded status removes it).
 async function revokeOrder(order) {
   if (order.kind === 'subscription') {
-    const u = await User.findById(order.userId).select('subscription').lean();
-    if (u?.subscription?.lastOrderId === String(order._id)) {
-      await User.updateOne({ _id: order.userId }, { $set: { 'subscription.expiry': null, 'subscription.tier': 'free', 'subscription.plan': '' } });
-    }
+    await removePlanDays(User, order.userId, order.plan);
   } else if (order.kind === 'preset' && order.presetId) {
     await Preset.updateOne({ _id: order.presetId }, { $inc: { totalRevenue: -order.amount } });
   } else if (order.kind === 'tip' && order.recipientId) {

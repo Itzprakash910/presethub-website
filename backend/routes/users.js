@@ -76,7 +76,7 @@ router.put('/me', auth, async (req, res) => {
   await user.save();
   if (emailChanged && user.emailVerified === false) require('../utils/emailVerification').sendVerification(user).catch(() => {});
   const safe = user.toObject();
-  delete safe.password;
+  for (const k of ['password', 'token', 'passwordResetTokenHash', 'passwordResetExpires', 'pushSubscriptions', 'sessionVersion', 'botLinkHash', 'botLinkExpires']) delete safe[k];
   safe.id = safe._id.toString();
   res.json(safe);
 });
@@ -371,7 +371,8 @@ router.get('/push/public-key', auth, async (req, res) => {
 router.post('/push/subscribe', auth, async (req, res) => {
   const sub = req.body?.subscription;
   if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return res.status(400).json({ error: 'Invalid push subscription' });
-  await User.updateOne({ _id: req.user.id }, { $pull: { pushSubscriptions: { endpoint: sub.endpoint } } });
+  // One browser belongs to one account: remove this endpoint from every account first.
+  await User.updateMany({ 'pushSubscriptions.endpoint': sub.endpoint }, { $pull: { pushSubscriptions: { endpoint: sub.endpoint } } });
   await User.updateOne({ _id: req.user.id }, { $push: { pushSubscriptions: { endpoint: sub.endpoint, expirationTime: sub.expirationTime || null, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, createdAt: new Date() } } });
   res.json({ success: true });
 });

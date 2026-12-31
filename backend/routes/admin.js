@@ -2248,7 +2248,7 @@ router.post('/subscriptions/grant-all', async (req, res) => {
     'subscription.tier': 'pro',
     'subscription.plan': { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$subscription.plan', ''] } }, 0] }, '$subscription.plan', 'gift'] },
     'subscription.since': { $ifNull: ['$subscription.since', now] }
-  } }]);
+  } }], { updatePipeline: true });
   const message = `🎁 PresetHub gifted you ${days} day(s) of Pro. Enjoy ad-free presets and shayari!`;
   await broadcast({ type: 'subscription', title: '🎁 Pro gift', message, link: '/', tick: '' });
   adminAlert({ type: 'subscription', severity: 'warning', title: `Pro gifted to all users: ${days} day(s)`, throttleMs: 1000, email: true, details: { by: req.user.email, usersUpdated: r.modifiedCount, days } });
@@ -2294,9 +2294,7 @@ router.post('/orders/:id/refund', async (req, res) => {
   if (order.kind === 'preset' && order.presetId) await Preset.updateOne({ _id: order.presetId }, { $inc: { totalRevenue: -amount } });
   if (order.kind === 'tip' && order.recipientId) await User.updateOne({ _id: order.recipientId }, { $inc: { tipsTotal: -amount } });
   if (order.kind === 'subscription') {
-    // Only revoke Pro if this order is the one that set the current expiry.
-    const u = await User.findById(order.userId).select('subscription').lean();
-    if (u?.subscription?.lastOrderId === String(order._id)) await User.updateOne({ _id: order.userId }, { $set: { 'subscription.expiry': null, 'subscription.tier': 'free', 'subscription.plan': '' } });
+    await require('../utils/plans').removePlanDays(User, order.userId, order.plan);
   }
   if (order.kind === 'boost') {
     const b = await Boost.findOneAndUpdate({ orderId: String(order._id), revokedAt: null }, { $set: { revokedAt: new Date() } }).lean();
