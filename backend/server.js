@@ -1009,15 +1009,23 @@ ${commonSeoHead({ title: `${p.name} Lightroom Preset | PresetHub`, description, 
 });
 
 // ============ SEO PROFILE PAGE ============
-app.get('/profile/:id/:slug?/', async (req, res, next) => {
+// Public handle URL: presethub.site/@username. Old /profile/<id>/ links redirect to it.
+const HANDLE_RE = /^[a-z0-9_.]{3,30}$/;
+app.get(['/@:username', '/profile/:id/:slug?/'], async (req, res, next) => {
   try {
     const { User, Preset } = require('./models'); const mongoose = require('mongoose');
-    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return indexFallback(res, 404);
-    const u = await User.findOne({ _id: req.params.id, status: 'active' }).lean(); if (!u) return indexFallback(res, 404);
+    const { TextPost } = require('./models');
+    const handle = String(req.params.username || '').toLowerCase();
+    if (handle ? !HANDLE_RE.test(handle) : !mongoose.Types.ObjectId.isValid(req.params.id)) return indexFallback(res, 404);
+    const u = await User.findOne(handle ? { username: handle, status: 'active' } : { _id: req.params.id, status: 'active' }).lean(); if (!u) return indexFallback(res, 404);
+    const hasHandle = HANDLE_RE.test(u.username || '');
+    if (hasHandle && req.path !== `/@${u.username}`) return res.redirect(301, `/@${u.username}`);
+    const texts = await TextPost.find({ authorId: u._id, status: 'approved' }).sort({ createdAt: -1 }).limit(20).lean();
+    const who = hasHandle ? `${u.name || u.username} (@${u.username})` : (u.name || 'Creator');
     const presets = await Preset.find({ authorId:u._id, status:'approved' }).sort({createdAt:-1}).lean();
-    const canonical = `${SITE_URL}/profile/${u._id}/${slugify(u.username || u.name)}/`;
-    const avatar = seoAssetUrl(u.avatar); const description=(u.bio || `Lightroom presets by ${u.name || u.username} on PresetHub.`).slice(0,155);
-    const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${adsenseHead()}<title>${escHtml(u.name||u.username)} Presets &amp; Lightroom Presets | PresetHub</title>${commonSeoHead({ title: `${u.name||u.username} Presets | PresetHub`, description, canonical, image: avatar, type: 'profile', keywords: `${u.name||u.username}, Lightroom presets, preset creator, ${SITE_CREATOR}, PresetHub` })}<script type="application/ld+json">${safeJson({"@context":"https://schema.org","@type":"ProfilePage","name":u.name||u.username,"url":canonical,"mainEntity":{"@type":"Person","name":u.name||u.username,"image":avatar,"sameAs":(u.socialLinks && Object.values(u.socialLinks).filter(Boolean).slice(0,4)) || []}})}</script></head><body><main class="seo-page"><div class="container seo-shell"><a class="logo" href="/"><img class="brand-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub logo">Preset<span>Hub</span></a><section class="seo-hero"><div class="seo-hero-image"><img src="${escHtml(avatar)}" alt="${escHtml(u.name||'Creator')} profile" onerror="this.onerror=null;this.src='/assets/images/og-image.png'"></div><div class="seo-copy"><span class="eyebrow">CREATOR PROFILE</span><h1>${escHtml(u.name||u.username)}</h1><p class="author">@${escHtml(u.username||'creator')}</p><p class="desc">${escHtml(description)}</p><div class="seo-info-grid" style="margin:12px 0"><div class="seo-info-card"><b>${presets.length}</b><span>Presets</span></div><div class="seo-info-card"><b>${presets.reduce((a,p)=>a+Number(p.downloads||0),0)}</b><span>Downloads</span></div></div><a class="btn btn-primary" href="/"><i class="fas fa-arrow-left"></i> Open PresetHub</a></div></section><section class="seo-related"><div class="profile-section-head"><h2>Published Presets</h2><span>${presets.length} presets</span></div><div class="seo-related-grid">${presets.map(p=>`<a class="seo-related-card" href="/preset/${p._id}/${slugify(p.name)}/"><img src="${escHtml(seoAssetUrl(p.previewImage))}" alt="${escHtml(p.name)} preview" onerror="this.onerror=null;this.src='/assets/images/og-image.png'"><div><h3>${escHtml(p.name)}</h3><p>${escHtml(p.category||'General')} · ${Number(p.price||0)===0?'Free':`₹${Number(p.price).toFixed(2)}`}</p></div></a>`).join('') || '<p>No published presets yet.</p>'}</div></section></div></main>${SITE_FOOTER}<script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
+    const canonical = hasHandle ? `${SITE_URL}/@${u.username}` : `${SITE_URL}/profile/${u._id}/${slugify(u.username || u.name)}/`;
+    const avatar = seoAssetUrl(u.avatar); const description=(u.bio ? `${who}: ${u.bio}` : `${who} on PresetHub. Lightroom presets, shayari and text prompts.`).slice(0,155);
+    const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${adsenseHead()}${presets.length || texts.length || u.bio ? '' : '<meta name="robots" content="noindex,follow">'}<title>${escHtml(who)} | PresetHub</title>${commonSeoHead({ title: `${who} | PresetHub`, description, canonical, image: avatar, type: 'profile', keywords: `${u.name||u.username}, Lightroom presets, preset creator, ${SITE_CREATOR}, PresetHub` })}<script type="application/ld+json">${safeJson({"@context":"https://schema.org","@type":"ProfilePage","name":u.name||u.username,"url":canonical,"mainEntity":{"@type":"Person","name":u.name||u.username,"alternateName":hasHandle?`@${u.username}`:undefined,"url":canonical,"image":avatar,"sameAs":(u.socialLinks && Object.values(u.socialLinks).filter(Boolean).slice(0,4)) || []}})}</script></head><body><main class="seo-page"><div class="container seo-shell"><a class="logo" href="/"><img class="brand-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub logo">Preset<span>Hub</span></a><section class="seo-hero"><div class="seo-hero-image"><img src="${escHtml(avatar)}" alt="${escHtml(u.name||'Creator')} profile" onerror="this.onerror=null;this.src='/assets/images/og-image.png'"></div><div class="seo-copy"><span class="eyebrow">CREATOR PROFILE</span><h1>${escHtml(who)}</h1><p class="desc">${escHtml(description)}</p><div class="seo-info-grid" style="margin:12px 0"><div class="seo-info-card"><b>${presets.length}</b><span>Presets</span></div><div class="seo-info-card"><b>${presets.reduce((a,p)=>a+Number(p.downloads||0),0)}</b><span>Downloads</span></div></div><a class="btn btn-primary" href="/"><i class="fas fa-arrow-left"></i> Open PresetHub</a></div></section><section class="seo-related"><div class="profile-section-head"><h2>Published Presets</h2><span>${presets.length} presets</span></div><div class="seo-related-grid">${presets.map(p=>`<a class="seo-related-card" href="/preset/${p._id}/${slugify(p.name)}/"><img src="${escHtml(seoAssetUrl(p.previewImage))}" alt="${escHtml(p.name)} preview" onerror="this.onerror=null;this.src='/assets/images/og-image.png'"><div><h3>${escHtml(p.name)}</h3><p>${escHtml(p.category||'General')} · ${Number(p.price||0)===0?'Free':`₹${Number(p.price).toFixed(2)}`}</p></div></a>`).join('') || '<p>No published presets yet.</p>'}</div></section>${texts.length ? `<section class="seo-related"><h2>Shayari &amp; Text Prompts by ${escHtml(who)}</h2><ul>${texts.map(t=>`<li><a href="/shayari/${t._id}/">${escHtml((t.title || t.text).slice(0,100))}</a></li>`).join('')}</ul></section>` : ''}</div></main>${SITE_FOOTER}<script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
     res.type('html').send(html);
   } catch(e){ next(e); }
 });
@@ -1056,9 +1064,10 @@ app.get('/sitemap.xml', async (req, res, next) => {
 
     // Only creators who have at least one published preset (empty profiles are thin pages and would be skipped by Google).
     const creatorIds = await Preset.distinct('authorId', { status: 'approved' });
-    const creators = await User.find({ _id: { $in: creatorIds.slice(0, 5000) }, status: 'active' }).select('_id username name').lean();
+    const writerIds = await TextPost.distinct('authorId', { status: 'approved' });
+    const creators = await User.find({ _id: { $in: [...creatorIds, ...writerIds].slice(0, 10000) }, status: 'active' }).select('_id username name').lean();
     for (const u of creators) {
-      urls.push({ loc: `/profile/${u._id}/${slugify(u.username || u.name)}/` });
+      urls.push({ loc: HANDLE_RE.test(u.username || '') ? `/@${u.username}` : `/profile/${u._id}/${slugify(u.username || u.name)}/` });
     }
 
     const seenLoc = new Set();
