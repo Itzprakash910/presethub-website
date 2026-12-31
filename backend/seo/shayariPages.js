@@ -77,7 +77,7 @@ ${head}${prev ? `<link rel="prev" href="${escHtml(prev)}">` : ''}${next ? `<link
 <a class="logo" href="/"><img class="brand-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub logo" width="36" height="36">Preset<span>Hub</span></a>
 ${body}
 </div></main>
-${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script src="/texts.js?v=3.26.4" defer></script><script src="/features.js?v=3.26.2" defer></script><script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
+${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script src="/texts.js?v=3.26.14" defer></script><script src="/features.js?v=3.26.2" defer></script><script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
   }
 
   const filterQuery = (q, language, page = 1) => {
