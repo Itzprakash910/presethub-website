@@ -106,7 +106,7 @@ const PUBLIC_WRITES = new Set([
   'auth.js POST /signup', 'auth.js POST /signup/verify', 'auth.js POST /login/verify', 'auth.js POST /otp/resend', 'auth.js POST /login', 'auth.js POST /logout', 'auth.js POST /forgot-password', 'auth.js POST /request-reset', 'auth.js POST /reset-password', 'auth.js POST /reset-password/otp',
   'auth.js POST /verify-email', 'razorpay.js POST /webhook', 'razorpay.js POST /payout-webhook', 'payments.js POST /webhook', 'presets.js POST /:id/download', 'presets.js POST /:id/view', 'presets.js POST /:id/ad-impression', 'presets.js POST /:id/share',
   'texts.js POST /:id/view', 'texts.js POST /:id/copy', 'texts.js POST /:id/share',
-  'ads.js POST /:id/click', 'features.js POST /track', 'tracking.js POST /', 'legal.js POST /consent'
+  'ads.js POST /:id/click', 'features.js POST /track', 'tracking.js POST /', 'legal.js POST /consent', 'visitors.js POST /'
 ]);
 const open = [];
 for (const f of files.filter(f => /backend\/routes\/[^/]+\.js$/.test(rel(f)) && !/admin\.js$/.test(f))) {

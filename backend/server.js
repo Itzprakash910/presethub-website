@@ -859,6 +859,7 @@ app.get('/api/bot/status', require('./middleware/auth').authenticate, require('.
 // ============ API ROUTES ============
 app.use('/api/auth', authRoutes);
 app.use('/api/legal', require('./routes/legal'));
+app.use('/api/visitors', require('./routes/visitors'));
 app.use('/api/presets', presetRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/reviews', reviewRoutes);
