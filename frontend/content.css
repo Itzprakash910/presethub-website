@@ -106,3 +106,22 @@
 .wish{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--border)}
 .wish p{flex:1;margin:0;line-height:1.6}
 .wish button{border:1px solid var(--border);border-radius:999px;padding:8px 14px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+
+/* Light animations (effects.js) */
+.fx-wait{opacity:0;translate:0 16px}
+.fx-wait.fx-in{opacity:1;translate:0 0;transition:opacity .35s ease,translate .35s ease}
+.preset-card:active,.creator-card:active{scale:.98}
+.fx-heart{position:fixed;z-index:99999;pointer-events:none;color:#e0245e;font-size:16px;animation:fxBurst .6s ease-out forwards}
+@keyframes fxBurst{from{transform:translate(-50%,-50%) scale(.4);opacity:1}to{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.1);opacity:0}}
+.fx-copied{animation:fxPop .35s ease}
+.fx-copied::after{content:" ✓"}
+@keyframes fxPop{50%{transform:scale(1.12)}}
+
+/* Before / after slider */
+.ba{--pos:50%;position:relative;overflow:hidden;border-radius:18px;aspect-ratio:4/5;max-height:70vh;width:100%;margin:0 auto}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ba .ba-before{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+.ba-line{position:absolute;top:0;bottom:0;left:var(--pos);width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);pointer-events:none}
+.ba-tag{position:absolute;top:10px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:.75rem;pointer-events:none}
+.ba-left{left:10px}.ba-right{right:10px}
+.ba .ba-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}

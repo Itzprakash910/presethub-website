@@ -1874,9 +1874,9 @@ router.delete('/users/:id', async (req, res) => {
     }
 
 
-    const presets = await Preset.find({ authorId: user._id }).select('_id fileUrl previewImage').lean();
+    const presets = await Preset.find({ authorId: user._id }).select('_id fileUrl previewImage beforeImage').lean();
     const presetIds = presets.map(p => p._id);
-    await Promise.all(presets.flatMap(p => [deleteFromMongo(p.fileUrl), deleteFromMongo(p.previewImage)]));
+    await Promise.all(presets.flatMap(p => [deleteFromMongo(p.fileUrl), deleteFromMongo(p.previewImage), p.beforeImage && deleteFromMongo(p.beforeImage)]));
     await Promise.all([
       Preset.deleteMany({ authorId: user._id }),
       Download.deleteMany({ $or: [{ userId: user._id }, { presetId: { $in: presetIds } }] }),

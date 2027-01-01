@@ -493,9 +493,9 @@ router.delete('/account', auth, async (req, res) => {
     if (!user.password || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ error: 'Password is incorrect' });
 
     const avatarUrl = user.avatar || '';
-    const presets = await Preset.find({ authorId: user._id }).select('fileUrl previewImage').lean();
+    const presets = await Preset.find({ authorId: user._id }).select('fileUrl previewImage beforeImage').lean();
     await deleteFromMongo(avatarUrl).catch(() => {});
-    await Promise.all(presets.flatMap(p => [deleteFromMongo(p.fileUrl), deleteFromMongo(p.previewImage)]));
+    await Promise.all(presets.flatMap(p => [deleteFromMongo(p.fileUrl), deleteFromMongo(p.previewImage), p.beforeImage && deleteFromMongo(p.beforeImage)]));
     const presetIds = presets.map(p => p._id);
     await Promise.all([
       Preset.deleteMany({ authorId: user._id }),

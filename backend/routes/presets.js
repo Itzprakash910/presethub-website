@@ -72,6 +72,7 @@ function toPublicPreset(p) {
       comment: r.comment, createdAt: r.createdAt, helpful: r.helpful || 0
     })),
     previewImage: publicAssetUrl(p.previewImage),
+    beforeImage: publicAssetUrl(p.beforeImage),
     views: Number(p.views || 0),
     likesCount: (p.likes || []).length,
     shares: Number(p.shares || 0),
@@ -341,6 +342,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmail, uploadLimiter, uploadConcurrency, uploadFields, validate(presetValidation), async (req, res) => {
   let fileStorageKey = '';
   let previewStorageKey = '';
+  let beforeStorageKey = '';
   try {
     validateParsedUploads(req);
     const { name, description, category, tags, price } = req.body;
@@ -366,7 +368,15 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
       previewImage = await uploadToMongo(preview.buffer, previewStorageKey, safeImageContentType(preview), { kind: 'preview' });
     }
 
+    const before = req.files?.beforeImage?.[0];
+    let beforeImage = '';
+    if (before) {
+      beforeStorageKey = `previews/${uuidv4()}${path.extname(before.originalname).toLowerCase()}`;
+      beforeImage = await uploadToMongo(before.buffer, beforeStorageKey, safeImageContentType(before), { kind: 'preview' });
+    }
+
     const preset = await Preset.create({
+      beforeImage, beforeStorageKey,
       name,
       description: description || '',
       category: category || 'General',
@@ -394,7 +404,8 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
       if (existing) {
         await Promise.all([
           fileStorageKey ? deleteFromMongo(fileStorageKey).catch(() => {}) : Promise.resolve(),
-          previewStorageKey ? deleteFromMongo(previewStorageKey).catch(() => {}) : Promise.resolve()
+          previewStorageKey ? deleteFromMongo(previewStorageKey).catch(() => {}) : Promise.resolve(),
+          beforeStorageKey ? deleteFromMongo(beforeStorageKey).catch(() => {}) : Promise.resolve()
         ]);
         return res.status(200).json({ ...toPublicPreset(existing), resumed: true });
       }
@@ -576,6 +587,7 @@ router.delete('/:id', auth, async (req, res) => {
   };
   if (preset.fileUrl) await deleteFromMongo(keyFromUrl(preset.fileUrl));
   if (preset.previewImage) await deleteFromMongo(keyFromUrl(preset.previewImage));
+  if (preset.beforeImage) await deleteFromMongo(keyFromUrl(preset.beforeImage));
 
   await Preset.deleteOne({ _id: preset._id });
   res.json({ success: true });
@@ -585,6 +597,7 @@ router.delete('/:id', auth, async (req, res) => {
 router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (req, res) => {
   let newFileUrl = '';
   let newPreviewUrl = '';
+  let newBeforeUrl = '';
   try {
     validateParsedUploads(req);
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ error: 'Invalid ID' });
@@ -621,7 +634,16 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
       preset.previewImage = await uploadToMongo(preview.buffer, key, safeImageContentType(preview), { kind: 'preview' });
       newPreviewUrl = preset.previewImage;
     }
+    const oldBeforeUrl = preset.beforeImage;
+    const before = req.files?.beforeImage?.[0];
+    if (before) {
+      const key = `previews/${uuidv4()}${path.extname(before.originalname).toLowerCase()}`;
+      preset.beforeStorageKey = key;
+      preset.beforeImage = await uploadToMongo(before.buffer, key, safeImageContentType(before), { kind: 'preview' });
+      newBeforeUrl = preset.beforeImage;
+    }
     await preset.save();
+    if (before && oldBeforeUrl) await deleteFromMongo(oldBeforeUrl).catch(() => {});
     if (description !== undefined) {
       await notifyMentions({ text: `${preset.name}\n${preset.description || ''}`, authorId: req.user.id, link: `/preset/${preset._id}/${slugify(preset.name)}/`, context: 'a preset description' });
     }
@@ -630,6 +652,7 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
     res.json({ ...toPublicPreset(preset.toObject()), fileUrl: preset.fileUrl, originalName: preset.originalName });
   } catch (err) {
     if (newFileUrl) await deleteFromMongo(newFileUrl).catch(() => {});
+    if (newBeforeUrl) await deleteFromMongo(newBeforeUrl).catch(() => {});
     if (newPreviewUrl) await deleteFromMongo(newPreviewUrl).catch(() => {});
     console.error('Preset update error:', err);
     if (err?.status === 400 || err?.code === 'INVALID_UPLOAD' || err?.code === 'LIMIT_TOTAL_SIZE' || /Invalid image|extension does not match|Only JPG|Unsupported preset|Invalid ZIP|Bulk upload total/i.test(String(err.message || ''))) return res.status(400).json({ error: err.message });

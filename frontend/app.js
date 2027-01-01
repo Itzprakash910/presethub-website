@@ -682,7 +682,9 @@
         history.replaceState(history.state, '', `${presetUrl(p)}${location.search}${location.hash}`);
       }
       
-      const image = `<div class="preview-frame">${imgTag(p.previewImage, `${p.name} preset preview`, 'preset-detail-image')}<div class="preview-badge"><i class="fas fa-image"></i> Preview</div></div>`;
+      const image = p.beforeImage && p.previewImage
+        ? `<div class="ba"><img src="${esc(p.previewImage)}" alt="${esc(p.name)} after preset"><img class="ba-before" src="${esc(p.beforeImage)}" alt="${esc(p.name)} before preset"><span class="ba-tag ba-left">Before</span><span class="ba-tag ba-right">After</span><span class="ba-line"></span><input class="ba-range" type="range" min="0" max="100" value="50" aria-label="Compare before and after"></div>`
+        : `<div class="preview-frame">${imgTag(p.previewImage, `${p.name} preset preview`, 'preset-detail-image')}<div class="preview-badge"><i class="fas fa-image"></i> Preview</div></div>`;
       
       // नया AdSense कोड मोडल के अंदर (डाउनलोड बटन के नीचे)
       const adsense = window.PresetHubAdsConfig || {};
@@ -1444,6 +1446,7 @@
           <div class="form-group"><label>Price (INR)</label><input name="price" type="number" min="0" max="999999.99" step="0.01" value="0"></div>
           <div class="form-group"><label>Preset file</label><input name="file" type="file" accept=".xmp,.dng,.lrtemplate,.cube,.3dl,.look,.costyle,.xml,.json,.zip" required></div>
           <div class="form-group"><label>Preview image</label><input name="previewImage" type="file" accept="image/png,image/jpeg,image/webp"></div>
+          <div class="form-group"><label>Before photo (optional, without preset)</label><input name="beforeImage" type="file" accept="image/png,image/jpeg,image/webp"></div>
           <button class="btn btn-accent" type="submit">Publish preset</button>
         </form>
 
@@ -1520,14 +1523,14 @@
     const btn = form.querySelector('button[type="submit"]');
     if (btn?.disabled) return;
     const fd = new FormData(form);
-    const image = fd.get('previewImage');
-    if (image?.size) {
-      if (btn) btn.disabled = true;
-      toast('Preparing image…', 'info');
-      fd.set('previewImage', await compressImage(image));
-      if (btn) btn.disabled = false;
+    if (btn) btn.disabled = true;
+    for (const name of ['previewImage', 'beforeImage']) {
+      const image = fd.get(name);
+      if (image?.size) { toast('Preparing image…', 'info'); fd.set(name, await compressImage(image)); }
+      else fd.delete(name);
     }
-    const problem = uploadSizeError([fd.get('file')].filter(Boolean), [fd.get('previewImage')].filter(Boolean), 38);
+    if (btn) btn.disabled = false;
+    const problem = uploadSizeError([fd.get('file')].filter(Boolean), [fd.get('previewImage'), fd.get('beforeImage')].filter(Boolean), 38);
     if (problem) return toast(problem, 'error');
     const tags = String(fd.get('tags') || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 10);
     fd.delete('tags'); tags.forEach(t => fd.append('tags', t));
@@ -1603,7 +1606,7 @@
     if (!requireAuth()) return;
     try {
       const p = await api(`/presets/${id}`);
-      openModal(`<div class="edit-preset-panel"><span class="eyebrow">PRESET MANAGEMENT</span><h2>Edit preset</h2><form id="editPresetForm" data-id="${esc(id)}"><div class="form-group"><label>Name</label><input name="name" maxlength="100" value="${esc(p.name)}" required></div><div class="form-group"><label>Description</label><textarea name="description" maxlength="500">${esc(p.description || '')}</textarea></div><div class="form-grid"><div class="form-group"><label>Category</label><input name="category" maxlength="50" value="${esc(p.category || 'General')}"></div><div class="form-group"><label>Price (INR)</label><input name="price" type="number" min="0" step="0.01" value="${Number(p.price||0)}"></div></div><div class="form-group"><label>Tags</label><input name="tags" maxlength="300" value="${esc((p.tags||[]).join(', '))}"></div><div class="form-group"><label>Replace preset file (optional)</label><input name="file" type="file" accept=".xmp,.dng,.lrtemplate,.cube,.3dl,.look,.costyle,.xml,.json,.zip"></div><div class="form-group"><label>Replace poster / preview (optional)</label><input name="previewImage" type="file" accept="image/png,image/jpeg,image/webp"></div><button class="btn btn-primary"><i class="fas fa-check"></i> Save changes</button></form></div>`);
+      openModal(`<div class="edit-preset-panel"><span class="eyebrow">PRESET MANAGEMENT</span><h2>Edit preset</h2><form id="editPresetForm" data-id="${esc(id)}"><div class="form-group"><label>Name</label><input name="name" maxlength="100" value="${esc(p.name)}" required></div><div class="form-group"><label>Description</label><textarea name="description" maxlength="500">${esc(p.description || '')}</textarea></div><div class="form-grid"><div class="form-group"><label>Category</label><input name="category" maxlength="50" value="${esc(p.category || 'General')}"></div><div class="form-group"><label>Price (INR)</label><input name="price" type="number" min="0" step="0.01" value="${Number(p.price||0)}"></div></div><div class="form-group"><label>Tags</label><input name="tags" maxlength="300" value="${esc((p.tags||[]).join(', '))}"></div><div class="form-group"><label>Replace preset file (optional)</label><input name="file" type="file" accept=".xmp,.dng,.lrtemplate,.cube,.3dl,.look,.costyle,.xml,.json,.zip"></div><div class="form-group"><label>Replace poster / preview (optional)</label><input name="previewImage" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="form-group"><label>Before photo (optional, without preset)</label><input name="beforeImage" type="file" accept="image/png,image/jpeg,image/webp"></div><button class="btn btn-primary"><i class="fas fa-check"></i> Save changes</button></form></div>`);
     } catch(e){ toast(e.message,'error'); }
   }
   async function deletePreset(id) {
@@ -2253,7 +2256,7 @@
       try {
         const fd = new FormData(e.target);
         const files = []; for (const [k,v] of [...fd.entries()]) if (v instanceof File && v.size) files.push([k,v]);
-        const clean = new FormData(); for (const [k,v] of fd.entries()) if (!(v instanceof File)) clean.append(k,v); files.forEach(([k,v])=>clean.append(k,v,v.name));
+        const clean = new FormData(); for (const [k,v] of fd.entries()) if (!(v instanceof File)) clean.append(k,v); for (const [k,v] of files) { const out = k === 'file' ? v : await compressImage(v); clean.append(k,out,out.name); }
         const r = await api(`/presets/${e.target.dataset.id}`, { method:'PUT', body: clean });
         toast('Preset updated'); closeModal(); openAccount(); await loadPresets(); await loadFeatured(true);
       } catch(err){ toast(err.message,'error'); }

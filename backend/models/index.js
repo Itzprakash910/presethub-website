@@ -122,6 +122,8 @@ const PresetSchema = new Schema({
   fileUrl: { type: String, default: '' },
   fileStorageKey: { type: String, default: '' },
   previewImage: { type: String, default: '' },
+  beforeImage: { type: String, default: '' },
+  beforeStorageKey: { type: String, default: '' },
   previewStorageKey: { type: String, default: '' },
   size: { type: Number, default: 0 },
   originalName: { type: String, default: '' },

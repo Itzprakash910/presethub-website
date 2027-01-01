@@ -1833,3 +1833,32 @@ body:not(.is-authed) #avatar,body:not(.is-authed) #messageButton,body:not(.is-au
 .footer-social a.footer-dp{padding:0;overflow:hidden;border-radius:50%}
 .footer-social a.footer-dp img{display:block;width:100%;height:100%;object-fit:cover}
 .visitor-count{text-align:center;margin:12px auto;font-weight:700;font-size:.9rem}
+
+/* Light animations (effects.js) */
+.fx-wait{opacity:0;translate:0 16px}
+.fx-wait.fx-in{opacity:1;translate:0 0;transition:opacity .35s ease,translate .35s ease}
+.preset-card:active,.creator-card:active{scale:.98}
+.fx-heart{position:fixed;z-index:99999;pointer-events:none;color:#e0245e;font-size:16px;animation:fxBurst .6s ease-out forwards}
+@keyframes fxBurst{from{transform:translate(-50%,-50%) scale(.4);opacity:1}to{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.1);opacity:0}}
+.fx-copied{animation:fxPop .35s ease}
+.fx-copied::after{content:" ✓"}
+@keyframes fxPop{50%{transform:scale(1.12)}}
+
+/* Before / after slider */
+.ba{--pos:50%;position:relative;overflow:hidden;border-radius:18px;aspect-ratio:4/5;max-height:70vh;width:100%;margin:0 auto}
+.ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ba .ba-before{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+.ba-line{position:absolute;top:0;bottom:0;left:var(--pos);width:3px;margin-left:-1.5px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.5);pointer-events:none}
+.ba-tag{position:absolute;top:10px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:.75rem;pointer-events:none}
+.ba-left{left:10px}.ba-right{right:10px}
+.ba .ba-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+
+/* Profile card: avatar overlaps the cover, text sits below it, centred. */
+.profile-cover{height:110px;margin:0;border-radius:18px}
+.profile-head.profile-head-pro{flex-direction:column;align-items:center;text-align:center;gap:10px;margin:-48px 0 18px;position:relative}
+.profile-head.profile-head-pro .profile-avatar{width:96px;height:96px;font-size:2rem;margin:0;border:4px solid var(--card-bg);box-shadow:0 8px 20px rgba(0,0,0,.18)}
+.profile-head.profile-head-pro .profile-main{flex:none;width:100%;min-width:0;overflow-wrap:anywhere}
+.profile-main h2{margin:4px 0;font-size:1.5rem;line-height:1.25}
+.profile-main .profile-handle,.profile-main .profile-bio{margin:4px 0}
+.profile-head-pro .profile-actions{width:100%;max-width:360px;justify-content:center;flex-wrap:wrap}
+.profile-head-pro .profile-actions .btn{flex:1;justify-content:center;border-radius:999px;min-height:44px}

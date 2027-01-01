@@ -80,7 +80,7 @@ function detectImageType(buffer) {
 
 function validateUploadedFile(file) {
   const ext = path.extname(file.originalname).toLowerCase();
-  const isImage = ['previewImage', 'previewImages', 'avatar', 'image'].includes(file.fieldname);
+  const isImage = ['previewImage', 'previewImages', 'beforeImage', 'avatar', 'image'].includes(file.fieldname);
 
   if (isImage) {
     if (!IMAGE_EXTS.includes(ext)) throw invalidUpload('Only JPG, JPEG, PNG or WEBP images are allowed');
@@ -123,7 +123,7 @@ const fileFilter = (req, file, cb) => {
   // Multer's fileFilter runs before memoryStorage has exposed the complete
   // buffer, so extension filtering happens here; content/magic validation is
   // performed immediately after parsing in the route-level helper below.
-  const isImage = ['previewImage', 'previewImages', 'avatar', 'image'].includes(file.fieldname);
+  const isImage = ['previewImage', 'previewImages', 'beforeImage', 'avatar', 'image'].includes(file.fieldname);
   const ext = path.extname(file.originalname).toLowerCase();
   if (isImage && IMAGE_EXTS.includes(ext)) return cb(null, true);
   if (!isImage && PRESET_EXTS.includes(ext)) return cb(null, true);
@@ -133,10 +133,11 @@ const fileFilter = (req, file, cb) => {
 const uploadFields = multer({
   storage: boundedMemoryStorage(SINGLE_UPLOAD_MAX_BYTES),
   fileFilter,
-  limits: { fileSize: 19 * 1024 * 1024, files: 2, fields: 20, fieldSize: 64 * 1024, parts: 25 }
+  limits: { fileSize: 19 * 1024 * 1024, files: 3, fields: 20, fieldSize: 64 * 1024, parts: 26 }
 }).fields([
   { name: 'file', maxCount: 1 },
-  { name: 'previewImage', maxCount: 1 }
+  { name: 'previewImage', maxCount: 1 },
+  { name: 'beforeImage', maxCount: 1 }
 ]);
 
 const bulkUploadFields = multer({
@@ -165,12 +166,13 @@ function validateParsedUploads(req) {
     ...(req.files?.file || []),
     ...(req.files?.files || []),
     ...(req.files?.previewImage || []),
+    ...(req.files?.beforeImage || []),
     ...(req.files?.previewImages || []),
     ...(req.file ? [req.file] : [])
   ];
   for (const file of all) {
     validateUploadedFile(file);
-    if (['previewImage', 'previewImages'].includes(file.fieldname) && file.size > PREVIEW_IMAGE_MAX_BYTES) throw invalidUpload('Each preview image must be 15MB or smaller');
+    if (['previewImage', 'previewImages', 'beforeImage'].includes(file.fieldname) && file.size > PREVIEW_IMAGE_MAX_BYTES) throw invalidUpload('Each preview image must be 15MB or smaller');
   }
   const total = all.reduce((sum, file) => sum + Number(file.size || file.buffer?.length || 0), 0);
   if ((req.files?.files?.length || 0) > 0 && total > BULK_UPLOAD_MAX_BYTES) {
