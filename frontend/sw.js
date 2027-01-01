@@ -1,5 +1,5 @@
 // PresetHub Service Worker
-const STATIC_CACHE = 'presethub-static-v40';
+const STATIC_CACHE = 'presethub-static-v41';
 const API_CACHE = 'presethub-api-v8';
 const IMAGE_CACHE = 'presethub-images-v9';
 const CORE = [

@@ -98,3 +98,11 @@
 .page-footer li{margin:8px 0}
 .page-footer a{color:inherit}
 .page-copy{text-align:center;margin-top:18px;opacity:.8}
+
+.wishes{max-width:880px;margin:24px auto;padding:0 14px}
+.wishes input{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--card-bg);color:var(--text);font:inherit}
+.wish-cat{margin-top:12px;border:1px solid var(--border);border-radius:14px;background:var(--card-bg)}
+.wish-cat summary{padding:14px;font-weight:700;cursor:pointer}
+.wish{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--border)}
+.wish p{flex:1;margin:0;line-height:1.6}
+.wish button{border:1px solid var(--border);border-radius:999px;padding:8px 14px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
