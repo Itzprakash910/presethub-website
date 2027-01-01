@@ -6,7 +6,7 @@
 const mongoose = require('mongoose');
 const { User, Preset, TextPost, Comment } = require('../models');
 const { tickForFollowers } = require('./tick');
-const { adminAlert, postToChannel } = require('./alerts');
+const { adminAlert } = require('./alerts');
 
 const VIRAL_SCORE = () => Number(process.env.VIRAL_SCORE || 300);
 
@@ -50,7 +50,6 @@ async function checkPresetViral(presetId) {
       message: `🔥 “${p.name}” by ${p.author || author?.name || 'a creator'} is going viral! Check this preset out.`,
       link: `/preset/${p._id}/`
     });
-    postToChannel(`🔥 Trending now: “${p.name}” by ${p.author || 'a creator'}\n\nDownload free or premium Lightroom preset on PresetHub.`, `${process.env.CLIENT_URL || 'https://presethub.site'}/preset/${p._id}/`);
     await adminAlert({ type: 'viral', severity: 'info', title: `Preset going viral: ${p.name}`, details: { score, notifiedUsers: sent, creator: p.author, tick: tick || 'none' }, email: false });
   } catch (e) { console.warn('checkPresetViral:', e.message); }
 }
@@ -72,7 +71,6 @@ async function checkTextViral(textId) {
       message: `🔥 Viral ${t.category.replace('-', ' ')} text: “${preview}…” by ${t.author}. Read & copy it now!`,
       link: `/shayari/${t._id}/`
     });
-    postToChannel(`🔥 Viral ${t.category.replace('-', ' ')}:\n\n${t.text.slice(0, 300)}\n\n— ${t.author}`, `${process.env.CLIENT_URL || 'https://presethub.site'}/shayari/${t._id}/`);
     await adminAlert({ type: 'viral', severity: 'info', title: `Text post going viral: ${preview}`, details: { score, notifiedUsers: sent, creator: t.author, tick: tick || 'none' }, email: false });
   } catch (e) { console.warn('checkTextViral:', e.message); }
 }

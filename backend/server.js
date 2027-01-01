@@ -1139,24 +1139,8 @@ async function runDailyBackup() {
 setTimeout(runDailyBackup, 5 * 60 * 1000).unref?.();
 setInterval(runDailyBackup, 24 * 60 * 60 * 1000).unref?.();
 
-// Once per India day, post the "Preset & Shayari of the day" to the Telegram channel.
-let lastChannelDay = '';
-async function postDailyToChannel() {
-  try {
-    if (!process.env.TELEGRAM_CHANNEL_ID || !process.env.BOT_TOKEN) return;
-    const { dayKey } = require('./utils/features');
-    const today = dayKey();
-    if (lastChannelDay === today) return;
-    const { getDailyPicks } = require('./routes/features');
-    const d = await getDailyPicks();
-    const base = (process.env.CLIENT_URL || SITE_URL).replace(/\/+$/, '');
-    const lines = ['🌟 Today on PresetHub', ''];
-    if (d.preset) lines.push(`🎨 Preset: ${d.preset.name} — by ${d.preset.author}`, `${base}/preset/${d.preset.id}/`, '');
-    if (d.text) lines.push(`✍️ Shayari: ${(d.text.title ? d.text.title + '\n' : '') + d.text.text.slice(0, 250)}`, `${base}/shayari/${d.text.id}/`);
-    if (lines.length > 2) { const { postToChannel } = require('./utils/alerts'); if (await postToChannel(lines.join('\n'))) lastChannelDay = today; }
-  } catch (e) { console.warn('Daily channel post failed:', e.message); }
-}
-setInterval(postDailyToChannel, 60 * 60 * 1000).unref?.();
+// Telegram channel auto-posting (new, trending, rotation and one daily highlight).
+require('./utils/channel').start();
 
     console.log(`🌐 Site: ${SITE_URL}`);
     console.log('🗄️  Storage: MongoDB GridFS (presethub_media)');
