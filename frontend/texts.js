@@ -146,6 +146,8 @@
     });
   }
   async function composer(onDone, category) {
+    // Ask for login before the person types, so nothing written gets lost.
+    if (await needLogin()) return;
     if (await needLogin()) return;
     const m = openModal(`<h2 class="tx-h">✍️ Post a Shayari / Text</h2>
       <label class="tx-label">Title (optional)<input id="txTitle" maxlength="120" placeholder="e.g. Dil ki baat"></label>
@@ -191,7 +193,7 @@
     const b = e.target.closest('[data-t-action]'); if (!b) return;
     const act = b.dataset.tAction; const card = b.closest('[data-text-card]');
     if (act === 'close') return closeModal();
-    if (act === 'new-post') return composer(window.__txAfterPost);
+    if (act === 'new-post') return composer(window.__txAfterPost, b.dataset.category);
     if (!card) return;
     if (act === 'copy') copyText(card); else if (act === 'like') likeText(card);
     else if (act === 'comment') commentsModal(card); else if (act === 'share') shareText(card);

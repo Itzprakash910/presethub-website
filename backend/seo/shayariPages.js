@@ -77,7 +77,7 @@ ${head}${prev ? `<link rel="prev" href="${escHtml(prev)}">` : ''}${next ? `<link
 <a class="logo" href="/"><img class="brand-logo" src="/assets/images/presethub-p-logo.jpg" alt="PresetHub logo" width="36" height="36">Preset<span>Hub</span></a>
 ${body}
 </div></main>
-${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script src="/texts.js?v=3.26.18" defer></script><script src="/features.js?v=3.26.2" defer></script><script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
+${SITE_FOOTER}<script src="/request-utils.js?v=3.26.8" defer></script><script src="/texts.js?v=3.26.21" defer></script><script src="/features.js?v=3.26.2" defer></script><script src="/cookie-consent.js?v=3.26.5" defer></script></body></html>`;
   }
 
   const filterQuery = (q, language, page = 1) => {
@@ -165,8 +165,8 @@ ${pages > 1 ? `<nav class="load-more-wrap" aria-label="Pagination">${page > 1 ? 
       ]);
       const relAuthors = await authorsFor(related);
       const first = (t.title || t.text.split('\n')[0]).trim();
-      const title = `${clip(first, 60)} – ${label(t.category)} | PresetHub`;
-      const description = clip(t.text, 158);
+      const title = `${clip(first, 50)} – ${label(t.category)} by ${clip(t.author || 'Creator', 30)} | PresetHub`;
+      const description = clip(`${clip(t.text, 125)} — ${t.author || 'Creator'}`, 158);
       const canonical = SITE_URL + canonicalPath;
       const keywords = [...new Set([label(t.category).toLowerCase(), `${t.category.replace('-', ' ')} shayari`, 'shayari copy paste', 'hindi shayari', ...(t.tags || []), 'PresetHub'])].join(', ');
       const body = `<div class="seo-breadcrumbs"><a href="/">Home</a><span>/</span><a href="/shayari/">Shayari</a><span>/</span><a href="/shayari/category/${t.category}/">${escHtml(label(t.category))}</a></div>
@@ -176,7 +176,7 @@ ${pages > 1 ? `<nav class="load-more-wrap" aria-label="Pagination">${page > 1 ? 
         crumbs([['Home', '/'], ['Shayari', '/shayari/'], [label(t.category), `/shayari/category/${t.category}/`], [clip(first, 50), canonicalPath]]),
         {
           '@type': 'CreativeWork', '@id': canonical + '#post', url: canonical, name: clip(first, 110), headline: clip(first, 110), text: t.text,
-          inLanguage: t.language === 'english' ? 'en' : 'hi', genre: label(t.category), keywords: (t.tags || []).join(', '),
+          inLanguage: ({ english: 'en', urdu: 'ur', hinglish: 'hi-Latn' })[t.language] || 'hi', genre: label(t.category), keywords: (t.tags || []).join(', '),
           author: { '@type': 'Person', name: t.author, url: `${SITE_URL}/profile/${t.authorId}/` },
           publisher: { '@id': SITE_URL + '/#organization' }, datePublished: new Date(t.createdAt).toISOString(), dateModified: new Date(t.updatedAt || t.createdAt).toISOString(),
           mainEntityOfPage: canonical,

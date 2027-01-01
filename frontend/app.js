@@ -361,6 +361,7 @@
     window.dispatchEvent(new CustomEvent('presethub:user', { detail: state.user }));
   }
   function updateAuthUI() {
+    document.body.classList.toggle('is-authed', Boolean(state.user));
     const auth = $('#authSection'), user = $('#userSection'), avatar = $('#avatar'), admin = $('#adminLink');
     if (state.user) {
       if (auth) auth.style.display = 'none';
@@ -1767,11 +1768,8 @@
   }
 
   function requestExit(destination = null) {
-    const box = $('#exitConfirm');
-    if (!box) return false;
-    state.exitDestination = destination;
-    box.hidden = false;
-    document.body.style.overflow = 'hidden';
+    if (!destination) return false;
+    window.location.href = destination;
     return true;
   }
   function cancelExit() {
@@ -1912,20 +1910,8 @@
   let allowExitNavigation = false;
   let exitGuardArmed = false;
   function isHomePage(){ return location.pathname==='/' || location.pathname==='/index.html'; }
-  function installExitGuard(){
-    if (!isHomePage() || exitGuardArmed) return;
-    // Arm only when this Home page is the first page of the visit (nothing from PresetHub to go back to).
-    const cameFromSite = document.referrer && (() => { try { return new URL(document.referrer).origin === location.origin; } catch (_) { return false; } })();
-    if (cameFromSite) return;
-    exitGuardArmed = true;
-    try { history.pushState({ presetHubExitGuard: true }, '', location.href); } catch (_) { exitGuardArmed = false; }
-  }
-  window.addEventListener('popstate', () => {
-    if (!exitGuardArmed || allowExitNavigation || !isHomePage() || history.state?.phApp) return;
-    if ($('#overlay')?.classList.contains('active')) return; // Back closes an open modal first, never exits
-    try { history.pushState({ presetHubExitGuard: true }, '', location.href); } catch (_) {}
-    requestExit(null);
-  });
+  // Kept as a no-op: trapping the Back button breaks navigation and violates Google's spam policy.
+  function installExitGuard() {}
 
   const prefetchedFooterDestinations = new Set();
   function prefetchFooterDestination(e) {

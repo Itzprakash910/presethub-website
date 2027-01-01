@@ -1802,3 +1802,30 @@ button.is-loading::after{content:"";position:absolute;right:8px;top:calc(50% - 7
 /* Header Pro button: same box as the other round header buttons (size comes from .icon-btn). */
 .nav-actions .nav-pro{min-height:0;padding:0;margin:0;border:0;border-radius:50%;background:linear-gradient(135deg,#f0c987,#d4a373 55%,#b98248);color:#1c1c1c;justify-content:center}
 .nav-actions .nav-pro span{display:none}
+
+/* Logged-out visitors do not see account-only header buttons. */
+body:not(.is-authed) #avatar,body:not(.is-authed) #messageButton,body:not(.is-authed) #notificationButton{display:none!important}
+/* Search suggestions are buttons inside the search form, so reset the search button styling for them. */
+.nav-search #searchSuggestions .suggestion-item{position:static;display:flex;width:100%;height:auto;min-height:56px;margin:0;padding:8px 14px;border:0;border-bottom:1px solid var(--border);border-radius:0;background:var(--card-bg);color:var(--text);box-shadow:none;transform:none;text-align:left}
+.nav-search #searchSuggestions .suggestion-item strong{display:block;color:var(--text)}
+.nav-search #searchSuggestions .suggestion-item:hover{background:var(--input-bg)}
+#searchSuggestions{max-height:60vh;overflow-y:auto}
+/* One focus ring around the whole search box, not a second one inside it. */
+.nav-search input:focus,.nav-search input:focus-visible{outline:0;border:0;box-shadow:none}
+
+.ph-skel{grid-column:1/-1;display:grid;gap:14px;width:100%;min-width:0;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.ph-skel-chip{display:flex;overflow:hidden}
+.ph-skel-text{grid-template-columns:1fr}
+.ph-skel i,#statPresets:not(.ready):empty{display:block;border-radius:16px;background:linear-gradient(100deg,var(--input-bg) 30%,var(--border) 50%,var(--input-bg) 70%);background-size:200% 100%;animation:phShine 1.3s linear infinite}
+.ph-skel-card i{aspect-ratio:4/5}
+.ph-skel-chip i{flex:0 0 96px;height:40px;border-radius:999px}
+.ph-skel-text i{height:110px}
+.ph-retry{grid-column:1/-1;text-align:center;padding:20px;color:var(--muted)}
+@keyframes phShine{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.ph-skel i{animation:none}}
+
+/* Shayari section header: title on top, three equal buttons in one row. */
+#textSection .creator-section-head{flex-direction:column;align-items:stretch}
+#textSection .text-head-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:520px}
+#textSection .text-head-actions .btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:42px;margin:0;padding:8px 6px;border-radius:999px;font-size:.82rem;line-height:1.2;text-align:center}
+@media(max-width:380px){#textSection .text-head-actions{grid-template-columns:1fr 1fr}#textSection .text-head-actions a{grid-column:1/-1}}
