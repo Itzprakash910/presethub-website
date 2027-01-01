@@ -5,7 +5,8 @@ const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 const PRESET_EXTS = ['.xmp', '.dng', '.lrtemplate', '.cube', '.3dl', '.look', '.costyle', '.xml', '.json', '.zip'];
 const SINGLE_UPLOAD_MAX_BYTES = 38 * 1024 * 1024;
 const BULK_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
-const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+const IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024; // avatar and ad images
+const PREVIEW_IMAGE_MAX_BYTES = 15 * 1024 * 1024; // preset preview posters
 const requestFileBytes = new WeakMap();
 const MAX_CONCURRENT_UPLOADS = 1;
 let activeUploads = 0;
@@ -167,7 +168,10 @@ function validateParsedUploads(req) {
     ...(req.files?.previewImages || []),
     ...(req.file ? [req.file] : [])
   ];
-  for (const file of all) validateUploadedFile(file);
+  for (const file of all) {
+    validateUploadedFile(file);
+    if (['previewImage', 'previewImages'].includes(file.fieldname) && file.size > PREVIEW_IMAGE_MAX_BYTES) throw invalidUpload('Each preview image must be 15MB or smaller');
+  }
   const total = all.reduce((sum, file) => sum + Number(file.size || file.buffer?.length || 0), 0);
   if ((req.files?.files?.length || 0) > 0 && total > BULK_UPLOAD_MAX_BYTES) {
     throw invalidUpload('Bulk upload total size cannot exceed 50MB per request');

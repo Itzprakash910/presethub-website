@@ -1436,7 +1436,7 @@
         </div>
 
         <form id="uploadForm" enctype="multipart/form-data" data-tab="single">
-          <p style="color:var(--muted);font-size:0.85rem;margin-bottom:14px">Accepted: XMP, DNG, LRTEMPLATE, CUBE, 3DL, LOOK, COSTYLE, XML, JSON, ZIP. Max 19MB per file.</p>
+          <p style="color:var(--muted);font-size:0.85rem;margin-bottom:14px">Accepted: XMP, DNG, LRTEMPLATE, CUBE, 3DL, LOOK, COSTYLE, XML, JSON, ZIP. Preset file max 19MB, preview image max 15MB (large photos are compressed automatically).</p>
           <div class="form-group"><label>Preset name</label><input name="name" required maxlength="100"></div>
           <div class="form-group"><label>Description</label><textarea name="description" maxlength="500"></textarea></div>
           <div class="form-group"><label>Category</label><input name="category" maxlength="50" placeholder="Natural, Vintage…"></div>
@@ -1478,7 +1478,7 @@
   function uploadSizeError(files, images, totalMb) {
     const MB = 1024 * 1024;
     if (files.some(f => f.size > 19 * MB)) return 'Each preset file must be 19MB or smaller';
-    if (images.some(f => f.size > 5 * MB)) return 'Each preview image must be 5MB or smaller';
+    if (images.some(f => f.size > 15 * MB)) return 'Each preview image must be 15MB or smaller';
     if ([...files, ...images].reduce((n, f) => n + f.size, 0) > totalMb * MB) return `Total upload must be ${totalMb}MB or smaller`;
     return '';
   }
@@ -1497,9 +1497,36 @@
     openModal(`<form id="textEditForm" class="upload-panel" data-id="${esc(id)}"><h2>Edit post</h2><div class="form-group"><label>Your text</label><textarea name="text" rows="8" minlength="5" maxlength="2000" required>${esc(t.text)}</textarea></div><button class="btn btn-accent" type="submit">Save</button></form>`);
   }
 
+  // Shrinks a large preview photo in the browser (max 2000px, JPEG) before upload. Preset files are never touched.
+  async function compressImage(file) {
+    if (!file?.size || file.size <= 1.5 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+      if (!blob || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch (_) { return file; } // Old browsers upload the original; the 15MB check still applies.
+  }
+
   async function submitUpload(form) {
     if (!state.user) return requireAuth();
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn?.disabled) return;
     const fd = new FormData(form);
+    const image = fd.get('previewImage');
+    if (image?.size) {
+      if (btn) btn.disabled = true;
+      toast('Preparing image…', 'info');
+      fd.set('previewImage', await compressImage(image));
+      if (btn) btn.disabled = false;
+    }
     const problem = uploadSizeError([fd.get('file')].filter(Boolean), [fd.get('previewImage')].filter(Boolean), 38);
     if (problem) return toast(problem, 'error');
     const tags = String(fd.get('tags') || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 10);
@@ -1516,7 +1543,13 @@
     const files = fd.getAll('files');
     if (!files.length) return toast('Select at least one preset file', 'error');
     if (files.length > 8) return toast('Max 8 presets per bulk upload', 'error');
-    const previews = fd.getAll('previewImages').filter(f => f.size);
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
+    const previews = [];
+    // One at a time, so a phone does not run out of memory.
+    for (const f of fd.getAll('previewImages').filter(f => f.size)) previews.push(await compressImage(f));
+    submitBtn.disabled = false;
     const problem = uploadSizeError(files, previews, 50);
     if (problem) return toast(problem, 'error');
     fd.delete('previewImages'); previews.forEach(f => fd.append('previewImages', f));
