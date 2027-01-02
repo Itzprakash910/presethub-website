@@ -32,6 +32,17 @@ function model() {
   schema.index({ fileUniqueId: 1 });
   return mongoose.model('TelegramMedia', schema);
 }
+// Caption shown under each file in the private storage channel: who uploaded it and what it is.
+const KINDS = { preset: '🎨 Preset file', preview: '🖼 Preview image', avatar: '👤 Profile photo', ad: '📢 Ad image' };
+async function buildCaption(metadata = {}) {
+  let who = '';
+  if (metadata.userId && mongoose.isValidObjectId(metadata.userId)) {
+    const user = await mongoose.model('User').findById(metadata.userId).select('name username').lean().catch(() => null);
+    if (user) who = `\n👤 ${user.name || 'User'}${user.username ? ` (@${user.username})` : ''}\n🆔 ${metadata.userId}`;
+  }
+  const title = metadata.title ? `\n📌 ${String(metadata.title).slice(0, 100)}` : '';
+  return `${KINDS[metadata.kind] || 'File'}${title}${who}`.slice(0, 1000);
+}
 async function uploadToTelegram(buffer, key, contentType, metadata = {}) {
   if (!enabled()) throw new Error('Telegram storage is disabled. Set TELEGRAM_STORAGE_ENABLED=true.');
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('Empty upload');
@@ -42,6 +53,7 @@ async function uploadToTelegram(buffer, key, contentType, metadata = {}) {
   form.append('chat_id', channelId);
   form.append('document', buffer, { filename: name, contentType: contentType || 'application/octet-stream' });
   form.append('disable_notification', 'true');
+  form.append('caption', await buildCaption(metadata));
   const response = await axios.post(`https://api.telegram.org/bot${token}/sendDocument`, form, {
     headers: form.getHeaders(), maxBodyLength: MAX_BYTES + 1024 * 1024, timeout: 120000
   });
@@ -96,4 +108,4 @@ async function deleteTelegramMedia(id) {
   }
   await model().deleteOne({ _id: doc._id });
 }
-module.exports = { MAX_BYTES, enabled, uploadToTelegram, findTelegramMedia, openTelegramMedia, deleteTelegramMedia };
+module.exports = { buildCaption, MAX_BYTES, enabled, uploadToTelegram, findTelegramMedia, openTelegramMedia, deleteTelegramMedia };

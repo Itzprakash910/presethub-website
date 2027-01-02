@@ -129,3 +129,7 @@
 .fas.fa-spinner{mask-image:url('/assets/icons-pack/svg/fa-spinner.svg');-webkit-mask-image:url('/assets/icons-pack/svg/fa-spinner.svg');}
 .fas.fa-screwdriver-wrench{mask-image:url('/assets/icons-pack/svg/fa-screwdriver-wrench.svg');-webkit-mask-image:url('/assets/icons-pack/svg/fa-screwdriver-wrench.svg');}
 .fas.fa-file-arrow-down{mask-image:url('/assets/icons-pack/svg/fa-file-arrow-down.svg');-webkit-mask-image:url('/assets/icons-pack/svg/fa-file-arrow-down.svg');}
+.fas.fa-arrow-left{mask-image:url('/assets/icons-pack/svg/fa-arrow-left.svg');-webkit-mask-image:url('/assets/icons-pack/svg/fa-arrow-left.svg');}
+.fa-spin{animation:faSpin 1s linear infinite}
+@keyframes faSpin{to{transform:rotate(360deg)}}
+.fas.fa-forward{mask-image:url('/assets/icons-pack/svg/fa-forward.svg');-webkit-mask-image:url('/assets/icons-pack/svg/fa-forward.svg');}

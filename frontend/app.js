@@ -1448,6 +1448,8 @@
           <div class="form-group"><label>Preview image</label><input name="previewImage" type="file" accept="image/png,image/jpeg,image/webp"></div>
           <div class="form-group"><label>Before photo (optional, without preset)</label><input name="beforeImage" type="file" accept="image/png,image/jpeg,image/webp"></div>
           <button class="btn btn-accent" type="submit">Publish preset</button>
+          <button class="btn btn-outline" type="button" data-action="skip-details"><i class="fas fa-forward"></i> Skip details &amp; publish</button>
+          <p style="color:var(--muted);font-size:.8rem">Only the preset file is needed. The name is taken from the file, and you can edit details later.</p>
         </form>
 
         <form id="bulkUploadForm" enctype="multipart/form-data" data-tab="bulk" hidden>
@@ -2052,6 +2054,17 @@
       closeModal(); window.PresetHubTexts.composer(window.__txAfterPost, el.dataset.category); return;
     }
     if (action === 'my-texts') { showMyTexts(); return; }
+    if (action === 'skip-details') {
+      const form = el.closest('form');
+      const file = form.elements.file.files[0];
+      if (!file) { toast('Select a preset file first', 'error'); return; }
+      // Keep whatever was typed; fill only what is empty.
+      if (!form.elements.name.value.trim()) form.elements.name.value = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100) || 'My preset';
+      if (!form.elements.price.value) form.elements.price.value = '0';
+      if (!form.elements.previewImage.files.length) form.elements.beforeImage.value = '';
+      form.requestSubmit();
+      return;
+    }
     if (action === 'edit-text') { editMyText(el.dataset.id); return; }
     if (action === 'delete-text') {
       if (!confirm('Delete this post permanently?')) return;

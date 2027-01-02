@@ -198,13 +198,13 @@ router.post('/bulk', auth, require('../utils/emailVerification').requireVerified
         const previewFile = previewMap[fileBase] || previewFiles[i];
 
         const fileKey = fileStorageKey = `presets/${uuidv4()}${path.extname(file.originalname)}`;
-        const fileUrl = await uploadToMongo(file.buffer, fileKey, 'application/octet-stream', { kind: 'preset', presetUpload: true });
+        const fileUrl = await uploadToMongo(file.buffer, fileKey, 'application/octet-stream', { kind: 'preset', presetUpload: true, userId: req.user.id, title: file.originalname });
         createdFileUrl = fileUrl;
 
         let previewImage = '';
         if (previewFile) {
           const pKey = previewStorageKey = `previews/${uuidv4()}${path.extname(previewFile.originalname)}`;
-          previewImage = await uploadToMongo(previewFile.buffer, pKey, safeImageContentType(previewFile), { kind: 'preview' });
+          previewImage = await uploadToMongo(previewFile.buffer, pKey, safeImageContentType(previewFile), { kind: 'preview', userId: req.user.id, title: file.originalname });
           createdPreviewUrl = previewImage;
           delete previewMap[fileBase];
         }
@@ -345,6 +345,8 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
   let beforeStorageKey = '';
   try {
     validateParsedUploads(req);
+    if (!req.files?.file?.[0]) return res.status(400).json({ error: 'Select a preset file to upload.' });
+    if (req.files?.beforeImage?.[0] && !req.files?.previewImage?.[0]) return res.status(400).json({ error: 'Add a preview (after) image along with the before photo.' });
     const { name, description, category, tags, price } = req.body;
     const uploadId = String(req.body.uploadId || '').trim().slice(0, 100);
     const scopedUploadId = uploadId ? `${req.user.id}:${uploadId}` : '';
@@ -361,18 +363,18 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
 
     if (file) {
       fileStorageKey = `presets/${uuidv4()}${path.extname(file.originalname).toLowerCase()}`;
-      fileUrl = await uploadToMongo(file.buffer, fileStorageKey, 'application/octet-stream', { kind: 'preset' });
+      fileUrl = await uploadToMongo(file.buffer, fileStorageKey, 'application/octet-stream', { kind: 'preset', userId: req.user.id, title: req.body.name });
     }
     if (preview) {
       previewStorageKey = `previews/${uuidv4()}${path.extname(preview.originalname).toLowerCase()}`;
-      previewImage = await uploadToMongo(preview.buffer, previewStorageKey, safeImageContentType(preview), { kind: 'preview' });
+      previewImage = await uploadToMongo(preview.buffer, previewStorageKey, safeImageContentType(preview), { kind: 'preview', userId: req.user.id, title: req.body.name });
     }
 
     const before = req.files?.beforeImage?.[0];
     let beforeImage = '';
     if (before) {
       beforeStorageKey = `previews/${uuidv4()}${path.extname(before.originalname).toLowerCase()}`;
-      beforeImage = await uploadToMongo(before.buffer, beforeStorageKey, safeImageContentType(before), { kind: 'preview' });
+      beforeImage = await uploadToMongo(before.buffer, beforeStorageKey, safeImageContentType(before), { kind: 'preview', userId: req.user.id, title: req.body.name });
     }
 
     const preset = await Preset.create({
@@ -396,6 +398,8 @@ router.post('/', auth, require('../utils/emailVerification').requireVerifiedEmai
     res.status(201).json({ ...toPublicPreset(preset.toObject()), fileUrl: preset.fileUrl, originalName: preset.originalName, published: true });
   } catch (err) {
     console.error('Upload error:', err);
+    // Nothing was published, so remove whatever was already stored.
+    if (err?.code !== 11000) await Promise.all([fileStorageKey, previewStorageKey, beforeStorageKey].filter(Boolean).map(k => deleteFromMongo(k).catch(() => {})));
     if (err?.status === 400 || err?.code === 'INVALID_UPLOAD' || err?.code === 'LIMIT_TOTAL_SIZE') {
       return res.status(400).json({ error: err.message });
     }
@@ -623,7 +627,7 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
     if (file) {
       const key = `presets/${uuidv4()}${path.extname(file.originalname).toLowerCase()}`;
       preset.fileStorageKey = key;
-      preset.fileUrl = await uploadToMongo(file.buffer, key, 'application/octet-stream', { kind: 'preset' });
+      preset.fileUrl = await uploadToMongo(file.buffer, key, 'application/octet-stream', { kind: 'preset', userId: req.user.id, title: preset.name });
       newFileUrl = preset.fileUrl;
       preset.size = file.size;
       preset.originalName = file.originalname;
@@ -631,7 +635,7 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
     if (preview) {
       const key = `previews/${uuidv4()}${path.extname(preview.originalname).toLowerCase()}`;
       preset.previewStorageKey = key;
-      preset.previewImage = await uploadToMongo(preview.buffer, key, safeImageContentType(preview), { kind: 'preview' });
+      preset.previewImage = await uploadToMongo(preview.buffer, key, safeImageContentType(preview), { kind: 'preview', userId: req.user.id, title: preset.name });
       newPreviewUrl = preset.previewImage;
     }
     const oldBeforeUrl = preset.beforeImage;
@@ -639,7 +643,7 @@ router.put('/:id', auth, uploadLimiter, uploadConcurrency, uploadFields, async (
     if (before) {
       const key = `previews/${uuidv4()}${path.extname(before.originalname).toLowerCase()}`;
       preset.beforeStorageKey = key;
-      preset.beforeImage = await uploadToMongo(before.buffer, key, safeImageContentType(before), { kind: 'preview' });
+      preset.beforeImage = await uploadToMongo(before.buffer, key, safeImageContentType(before), { kind: 'preview', userId: req.user.id, title: preset.name });
       newBeforeUrl = preset.beforeImage;
     }
     await preset.save();

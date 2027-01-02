@@ -119,7 +119,7 @@ if (!fs.existsSync(frontendRoot)) {
 const SITE_URL = (process.env.CLIENT_URL || 'https://presethub.site').replace(/\/+$/, '');
 const SITE_CREATOR = 'Omprakash (HeyOmii)';
 const SITE_SOCIAL = 'https://www.instagram.com/heyomii_____08?stkn=cHQ5M3B4NzY0aGZn';
-const ICONS_CSS = '/icons.css?v=3.26.26';
+const ICONS_CSS = '/icons.css?v=3.26.27';
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   if (process.env.NODE_ENV === 'production') {
@@ -860,6 +860,7 @@ app.get('/api/bot/status', require('./middleware/auth').authenticate, require('.
 app.use('/api/auth', authRoutes);
 app.use('/api/legal', require('./routes/legal'));
 app.use('/api/visitors', require('./routes/visitors'));
+app.use('/api/community', require('./routes/community'));
 app.use('/api/presets', presetRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/reviews', reviewRoutes);
